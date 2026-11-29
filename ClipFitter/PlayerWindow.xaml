@@ -28,8 +28,6 @@
                     <Image Source="pack://application:,,,/Assets/icon.ico" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="PREVIEW" Margin="10,0,0,0" Style="{StaticResource BaseText}"
                                Foreground="{x:Static ui:Palette.Heading}" FontWeight="Bold" />
-                    <TextBlock Text="::  the real copy, compression and audio changes included" Margin="12,1,0,0"
-                               Style="{StaticResource HintText}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -45,16 +43,19 @@
             <Border x:Name="Controls" VerticalAlignment="Bottom" Background="#ee0b1131" Padding="12,8,10,8"
                     BorderBrush="{x:Static ui:Palette.Frame}" BorderThickness="0,1,0,0">
                 <StackPanel>
-                    <ui:AsciiBar x:Name="SeekBar" Interactive="True" Cursor="Hand"
+                    <ui:ScrubBar x:Name="SeekBar" Cursor="Hand"
                                  ToolTip="Click or drag to seek. Left/Right: 10 seconds, comma/period: 1 frame" />
                     <DockPanel Margin="0,6,0,0">
-                        <Button DockPanel.Dock="Right" Content="CLOSE" Style="{StaticResource AsciiButton}" Click="CloseClicked" />
-                        <Button x:Name="FullscreenButton" DockPanel.Dock="Right" Content="FULLSCREEN" Margin="0,0,8,0"
-                                Style="{StaticResource AsciiButton}" Click="FullscreenClicked" />
-                        <Button x:Name="ToggleButton" Content="PLAY" Width="96" Style="{StaticResource PrimaryButton}" Click="ToggleClicked" />
-                        <Button Content="START" Margin="6,0,0,0" Style="{StaticResource AsciiButton}" Click="RestartClicked" />
-                        <Button Content="&lt;FRAME" Margin="6,0,0,0" Style="{StaticResource AsciiButton}" Click="BackFrameClicked" />
-                        <Button Content="FRAME&gt;" Style="{StaticResource AsciiButton}" Click="NextFrameClicked" />
+                        <Button x:Name="FullscreenButton" DockPanel.Dock="Right" Content="{StaticResource IconFullscreen}"
+                                Style="{StaticResource IconButton}" Click="FullscreenClicked" />
+                        <Button x:Name="ToggleButton" Content="{StaticResource IconPlay}" Foreground="{x:Static ui:Palette.Heading}"
+                                Style="{StaticResource IconButton}" Click="ToggleClicked" />
+                        <Button Content="{StaticResource IconStart}" Margin="6,0,0,0" Style="{StaticResource IconButton}"
+                                Click="RestartClicked" />
+                        <Button Content="{StaticResource IconBackFrame}" Margin="6,0,0,0" Style="{StaticResource IconButton}"
+                                Click="BackFrameClicked" />
+                        <Button Content="{StaticResource IconNextFrame}" Margin="6,0,0,0" Style="{StaticResource IconButton}"
+                                Click="NextFrameClicked" />
                         <TextBlock x:Name="ClockText" Margin="14,0,0,0" Style="{StaticResource BaseText}" />
                     </DockPanel>
                     <DockPanel Margin="0,4,0,0">

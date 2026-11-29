@@ -5,12 +5,13 @@ using System.Windows.Media;
 namespace ClipFitter.Ui;
 
 /// <summary>
-/// The trim bar: <c>----[########]------</c>. The [ and ] handles mark the selection;
-/// press near one and drag to move it.
+/// The trim bar, drawn like the player's seek bar: the selection is filled in, with a handle at
+/// each end. Press near one and drag to move it.
 /// </summary>
 public class Timeline : FrameworkElement
 {
-    const double TextSize = Palette.FieldSize;
+    const double BarHeight = 25, Radius = ScrubBar.HandleRadius;
+
     double first = 1, last;     // selection as fractions of the video; first > last = nothing to show
     bool hasVideo;
 
@@ -39,42 +40,28 @@ public class Timeline : FrameworkElement
         InvalidateVisual();
     }
 
-    static Size Cell => Palette.Cell(TextSize, FontWeights.Bold);
-
-    int Count => Math.Max(1, (int)(ActualWidth / Cell.Width) - 2);
-
-    /// <summary>The x position of a fraction of the video.</summary>
-    public double XOf(double fraction) => Cell.Width + fraction * Count * Cell.Width;
+    /// <summary>
+    /// The x position of a fraction of the video. Each end leaves room for a handle, because the
+    /// handles sit outside the selection: they stay apart however short it is.
+    /// </summary>
+    public double XOf(double fraction) => 2 * Radius + fraction * Math.Max(1, ActualWidth - 4 * Radius);
 
     public double FractionAt(double x) => Math.Clamp((x - XOf(0)) / (XOf(1) - XOf(0)), 0, 1);
 
-    protected override Size MeasureOverride(Size available) =>
-        new(0, Cell.Height + 8);
+    protected override Size MeasureOverride(Size available) => new(0, BarHeight);
 
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var cell = Cell;
-        var top = (ActualHeight - cell.Height) / 2;
-        var count = Count;
-
-        for (var i = 0; i < count; i++)
-        {
-            var inside = first <= (i + 0.5) / count && (i + 0.5) / count <= last;
-            var mark = Palette.Format(inside ? "#" : "-", TextSize, inside ? Palette.Text : Palette.Frame, FontWeights.Bold, dip);
-            dc.DrawText(mark, new Point(cell.Width + i * cell.Width, top));
-        }
+        var middle = ActualHeight / 2;
+        ScrubBar.DrawLine(dc, Palette.Frame, 0, ActualWidth, middle);
         if (!hasVideo)
             return;
 
-        // Handles: a coloured block with a dark bracket, [ to the left of the start, ] right of the end.
-        foreach (var (x, text, brush, left) in new[] { (XOf(first), "[", Palette.Start, true), (XOf(last), "]", Palette.End, false) })
-        {
-            var box = new Rect(left ? x - cell.Width : x, 0, cell.Width, ActualHeight);
-            dc.DrawRoundedRectangle(brush, null, box, 2, 2);
-            dc.DrawText(Palette.Format(text, TextSize, Palette.Panel, FontWeights.Bold, dip), new Point(box.X, top));
-        }
+        var (left, right) = (XOf(first) - Radius, XOf(last) + Radius);     // the handles' centres
+        ScrubBar.DrawLine(dc, Palette.Accent, left, right, middle);
+        ScrubBar.DrawHandle(dc, Palette.Start, left, middle);
+        ScrubBar.DrawHandle(dc, Palette.End, right, middle);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

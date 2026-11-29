@@ -120,14 +120,14 @@ public partial class MainWindow : Window
 
     /// <summary>The panels that sit on frosted glass.</summary>
     IEnumerable<FrameworkElement> GlassPanels =>
-        [InfoPanel, StartCard, EndCard, TrimBox, AudioBox, OutputBox, ActionPanel];
+        [InfoPanel, ActionPanel, StartCard, EndCard, TrimBox, AudioBox, OutputBox];
 
     void PaintSky()
     {
         if (Stage.ActualWidth < 1)
             return;
         var rects = GlassPanels.Select(p => p.TransformToAncestor(Stage).TransformBounds(new Rect(p.RenderSize))).ToList();
-        var header = Cards.TransformToAncestor(Stage).Transform(new Point()).Y;
+        var header = ActionPanel.TransformToAncestor(Stage).Transform(new Point()).Y;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         SkyImage.Source = NightSky.Paint(new Size(Stage.ActualWidth, Stage.ActualHeight), scale, margin, header, rects);
     }
@@ -138,14 +138,14 @@ public partial class MainWindow : Window
         InfoText.Inlines.Clear();
         if (video == null)
         {
-            InfoText.Inlines.Add(new Run("> no video loaded:  drop one anywhere on this window, or open one") { Foreground = Palette.Label });
+            InfoText.Inlines.Add(new Run("> no video loaded.") { Foreground = Palette.Label });
             return;
         }
         InfoText.Inlines.Add(new Run("> ") { Foreground = Palette.Label });
         InfoText.Inlines.Add(new Run(Path.GetFileName(video.Path)) { Foreground = Palette.Text, FontWeight = FontWeights.Bold });
         InfoText.Inlines.Add(new Run(
-            $"   {video.Width}x{video.Height}  |  {video.Fps:0.##} fps  |  {video.Count} frames  |  " +
-            $"{video.Duration:0.000} s  |  {video.Size / (double)Tools.MB:0.0} MB") { Foreground = Palette.Label });
+            $"   {video.Width}x{video.Height}@{video.Fps:0.##}fps | " +
+            $"{video.Duration:0.000}s {video.Size / (double)Tools.MB:0.0} MB") { Foreground = Palette.Label });
     }
 
     /// <summary>Writes a line in the status area at the bottom.</summary>

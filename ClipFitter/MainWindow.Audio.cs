@@ -23,7 +23,6 @@ public partial class MainWindow
         MixToggle.Click += (_, _) =>
         {
             Audio.Mix = MixToggle.IsChecked == true;
-            UpdateAudioSummary();
             UpdateEstimate();
         };
         MasterSlider.Changed += value =>
@@ -83,7 +82,6 @@ public partial class MainWindow
         var rowHeight = TrackList.DesiredSize.Height / Math.Max(1, TrackList.Children.Count);
         TrackScroll.MaxHeight = Math.Ceiling(rowHeight * VisibleTracks);
         TrackScroll.ScrollToTop();
-        UpdateAudioSummary();
     }
 
     public void SetKeep(int track, bool keep)
@@ -91,7 +89,6 @@ public partial class MainWindow
         Audio.Keep[track] = keep;
         trackRows[track].Keep.IsChecked = keep;
         trackRows[track].Volume.IsEnabled = keep && encoding == null && !loading;
-        UpdateAudioSummary();
         UpdateEstimate();
     }
 
@@ -105,7 +102,6 @@ public partial class MainWindow
     {
         Audio.Mix = mix;
         MixToggle.IsChecked = mix;
-        UpdateAudioSummary();
         UpdateEstimate();
     }
 
@@ -119,17 +115,5 @@ public partial class MainWindow
             trackRows[i].Keep.IsEnabled = ready;
             trackRows[i].Volume.IsEnabled = ready && Audio.Keep[i];
         }
-    }
-
-    void UpdateAudioSummary()
-    {
-        var count = Audio.OutputTracks();
-        if (Audio.TrackCount == 0)
-            AudioSummary.Text = "";
-        else if (count == 0)
-            AudioSummary.Text = "-> the copy will be silent";
-        else
-            AudioSummary.Text = $"-> {count} audio track{(count > 1 ? "s" : "")} in the copy";
-        AudioSummary.Foreground = Audio.TrackCount > 0 && count == 0 ? Palette.Warn : Palette.Label;
     }
 }

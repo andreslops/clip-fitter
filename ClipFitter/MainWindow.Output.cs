@@ -23,8 +23,7 @@ public partial class MainWindow
     void BuildOutput()
     {
         // Say which encoder is in use: the CPU one is noticeably slower.
-        OutputBox.Hint = (Tools.VideoEncoder == H264Encoder.X264 ? "x264 H.264 on the CPU (no NVENC)" : "NVENC H.264") +
-            ", same size and frame rate";
+        OutputBox.Hint = Tools.VideoEncoder == H264Encoder.X264 ? "x264 H.264 on the CPU (no NVENC)" : "NVENC H.264";
         RestoreSizeLimit();
         SizeBox.TextChanged += (_, _) => UpdateEstimate();
         OutputPathBox.PreviewTextInput += (_, _) => outputChosen = true;
@@ -69,7 +68,7 @@ public partial class MainWindow
             return;
         var (first, last) = Selection;
         var seconds = Video.EndTime(last) - Video.StartTime(first);
-        SelectionText.Text = $"selection: frames {first + 1} .. {last + 1}   ({last - first + 1} frames, {seconds:0.000} s)";
+        SelectionText.Text = $"final length: {last - first + 1} frames, {seconds:0.000} s";
 
         if (CurrentJob() is not EncodeJob job)
         {

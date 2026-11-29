@@ -7,7 +7,7 @@ namespace ClipFitter.Ui;
 /// <summary>
 /// A panel framed with + - | characters:
 /// <code>
-/// +--[ TITLE  hint  marker ]-------+
+/// +--[ TITLE  hint ]---------------+
 /// |  content                        |
 /// +---------------------------------+
 /// </code>
@@ -17,7 +17,6 @@ public class AsciiBox : Decorator
 {
     public static readonly DependencyProperty TitleProperty = Register(nameof(Title), "");
     public static readonly DependencyProperty HintProperty = Register(nameof(Hint), "");
-    public static readonly DependencyProperty MarkerProperty = Register(nameof(Marker), "");
     public static readonly DependencyProperty TitleBrushProperty = DependencyProperty.Register(
         nameof(TitleBrush), typeof(Brush), typeof(AsciiBox),
         new FrameworkPropertyMetadata(Palette.Heading, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -34,9 +33,6 @@ public class AsciiBox : Decorator
 
     /// <summary>A short explanation shown after the title in a quieter colour.</summary>
     public string Hint { get => (string)GetValue(HintProperty); set => SetValue(HintProperty, value); }
-
-    /// <summary>A highlighted note after the hint, e.g. "&lt;&lt; arrow keys".</summary>
-    public string Marker { get => (string)GetValue(MarkerProperty); set => SetValue(MarkerProperty, value); }
 
     public Brush TitleBrush { get => (Brush)GetValue(TitleBrushProperty); set => SetValue(TitleBrushProperty, value); }
 
@@ -103,8 +99,6 @@ public class AsciiBox : Decorator
         Put(Title, Palette.HeadingSize, TitleBrush, FontWeights.Bold);
         if (Hint.Length > 0)
             Put("  " + Hint, Palette.SmallSize, Palette.Hint);
-        if (Marker.Length > 0)
-            Put("  " + Marker, Palette.SmallSize, Palette.Warn, FontWeights.Bold);
         Put(" ]", Palette.BodySize, Palette.Frame);
         Put(Dashes(x, width - cell.Width), Palette.BodySize, Palette.Frame);
         x = width - cell.Width;

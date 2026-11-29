@@ -61,7 +61,8 @@ or 11, and zips it with ffmpeg's licence as `../dist/ClipFitter.zip`. ffmpeg bui
 | `Media/PreviewFiles.cs` | The temporary folder for the rendered preview, and cleanup |
 | `Ui/Palette.cs`, `Ui/Styles.xaml` | Colours, fonts and control styles |
 | `Ui/NightSky.cs` | The sky background and the frosted glass behind panels |
-| `Ui/AsciiBox.cs`, `AsciiBar.cs`, `AsciiSlider.cs`, `Timeline.cs`, `EdgeCard.cs` | The ASCII-style controls |
+| `Ui/AsciiBox.cs`, `AsciiBar.cs`, `AsciiSlider.cs`, `EdgeCard.cs` | The ASCII-style controls |
+| `Ui/ScrubBar.cs`, `Timeline.cs` | The player's seek bar and the trim bar |
 | `MainWindow.*.cs` | The main window, split by topic (selection, audio, output) |
 | `PlayerWindow.xaml.cs` | The preview player |
 | `Settings.cs` | What is remembered between runs (the size limit) |

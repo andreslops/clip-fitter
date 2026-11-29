@@ -4,17 +4,19 @@ using System.Text.Json;
 
 namespace ClipFitter.Media;
 
-/// <summary>One audio stream of a video file. Title is the title tag, copied to the output.</summary>
-public sealed record AudioTrack(string Codec, int Channels, string Title, string Handler)
+/// <summary>
+/// One audio stream of a video file. Name is what to call it on screen (may be empty);
+/// Title is the title tag, copied to the output.
+/// </summary>
+public sealed record AudioTrack(string Name, string Title)
 {
-    /// <summary>A one-line description such as "track 2  aac stereo  Microphone".</summary>
+    /// <summary>A one-line description such as "track 2: Microphone".</summary>
     public string Describe(int number)
     {
-        var layout = Channels switch { 1 => "mono", 2 => "stereo", 0 => "?ch", _ => $"{Channels}ch" };
-        var name = Title.Length > 0 ? Title : Handler;
-        if (name.Length > 24)
-            name = name[..21] + "...";
-        return $"track {number}  {Codec} {layout}  {name}".TrimEnd();
+        if (Name.Length == 0)
+            return $"track {number}";
+        var name = Name.Length > 40 ? Name[..37] + "..." : Name;
+        return $"track {number}: {name}";
     }
 }
 
@@ -135,17 +137,21 @@ public sealed class Video
         return i >= 0 ? KeyFrames[i] : 0;
     }
 
+    /// <summary>Handler names that recorders fill in by default; they say nothing about the track.</summary>
+    static readonly string[] GenericHandlers = ["SoundHandler", "SoundHandle", "Sound Media Handler"];
+
     static AudioTrack ReadTrack(JsonElement stream)
     {
         var tags = stream.TryGetProperty("tags", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
-        var title = tags.ValueKind == JsonValueKind.Object ? Text(tags, "title") : "";
-        var handler = tags.ValueKind == JsonValueKind.Object ? Text(tags, "handler_name") : "";
-        if (handler.Equals("SoundHandler", StringComparison.OrdinalIgnoreCase)
-            || handler.Equals("Sound Media Handler", StringComparison.OrdinalIgnoreCase))
+        string Tag(string key) => tags.ValueKind == JsonValueKind.Object ? Text(tags, key) : "";
+
+        var title = Tag("title");
+        var handler = Tag("handler_name");
+        if (GenericHandlers.Contains(handler, StringComparer.OrdinalIgnoreCase))
             handler = "";
-        var channels = stream.TryGetProperty("channels", out var c) ? c.GetInt32() : 0;
-        var codec = Text(stream, "codec_name");
-        return new AudioTrack(codec.Length > 0 ? codec : "?", channels, title, handler);
+        // MP4 recorders such as NVIDIA's store the track's name under "name" rather than "title".
+        var name = new[] { title, Tag("name"), handler }.FirstOrDefault(n => n.Length > 0) ?? "";
+        return new AudioTrack(name, title);
     }
 
     static bool IsCoverArt(JsonElement stream) =>

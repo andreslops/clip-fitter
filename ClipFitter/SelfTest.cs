@@ -273,7 +273,7 @@ public partial class MainWindow
             Log($"damaged settings file: field shows {SizeBox.Text} (expect 20)");
             Pick(StartCard);
 
-            Log($"mix on by default: {MixToggle.IsChecked}, {Audio.Mix}, \"{AudioSummary.Text}\" (expect True, True)");
+            Log($"mix on by default: {MixToggle.IsChecked}, {Audio.Mix} (expect True, True)");
 
             Log("--- right-click menu button");
             Log($"before: \"{MenuButton.Content}\", enabled {MenuButton.IsEnabled} (expect ADD..., True)");
@@ -304,7 +304,8 @@ public partial class MainWindow
             OpenPlayer();
             var p = player!;
             await Until(() => p.State == "Playing", 120);
-            Log($"rendered and playing in {clock.ElapsedMilliseconds} ms; {p.Note}");
+            Log($"rendered and playing in {clock.ElapsedMilliseconds} ms; {PreviewFiles.Size / (double)Media.Tools.MB:0.00} MB, " +
+                $"note \"{p.Note}\" (expect empty)");
             async Task Measure(string name)
             {
                 p.Restart();

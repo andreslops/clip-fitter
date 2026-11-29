@@ -34,7 +34,6 @@
                            RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="CLIP FITTER" Margin="10,0,0,0" Style="{StaticResource BaseText}"
                                Foreground="{x:Static ui:Palette.Heading}" FontWeight="Bold" />
-                    <TextBlock Text="::  fit clips under a size limit" Margin="12,1,0,0" Style="{StaticResource HintText}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -66,6 +65,24 @@
                     </DockPanel>
                 </Border>
 
+                <!-- Status and actions -->
+                <Border x:Name="ActionPanel" Margin="0,12,0,0" Padding="12,8,8,8">
+                    <DockPanel>
+                        <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="CREATE COPY"
+                                Style="{StaticResource CallToActionButton}" VerticalAlignment="Center" Click="CreateClicked" />
+                        <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="CANCEL" Margin="0,0,10,0"
+                                Style="{StaticResource AsciiButton}" Click="CancelClicked" />
+                        <Button x:Name="PlayButton" DockPanel.Dock="Right" Content="PLAY PREVIEW" Margin="0,0,10,0"
+                                Style="{StaticResource PrimaryButton}" Click="PlayClicked"
+                                ToolTip="Render the real copy and play it, compression and audio changes included" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock x:Name="StatusText" Style="{StaticResource BaseText}" Text="&gt; ready"
+                                       TextTrimming="CharacterEllipsis" />
+                            <ui:AsciiBar x:Name="ProgressBar" ShowPercent="True" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <!-- START and END cards are built in code (MainWindow.Cards.cs) -->
                 <Grid x:Name="Cards" Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
@@ -76,7 +93,7 @@
                 </Grid>
 
                 <!-- Trim -->
-                <ui:AsciiBox x:Name="TrimBox" Title="TRIM" Hint="drag the [ and ] handles" Margin="0,12,0,0">
+                <ui:AsciiBox x:Name="TrimBox" Title="TRIM" Margin="0,12,0,0">
                     <StackPanel>
                         <TextBlock x:Name="SelectionText" Style="{StaticResource BaseText}" Text="no selection" />
                         <ui:Timeline x:Name="TimelineBar" Margin="0,4,0,0" />
@@ -84,17 +101,16 @@
                 </ui:AsciiBox>
 
                 <!-- Audio -->
-                <ui:AsciiBox x:Name="AudioBox" Title="AUDIO" Hint="volume per track, then master" Margin="0,12,0,0">
+                <ui:AsciiBox x:Name="AudioBox" Title="AUDIO" Margin="0,12,0,0">
                     <StackPanel>
                         <ScrollViewer x:Name="TrackScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
                             <StackPanel x:Name="TrackList" />
                         </ScrollViewer>
-                        <DockPanel Margin="0,6,0,0">
+                        <DockPanel Margin="0,6,0,0" LastChildFill="False">
                             <ui:AsciiSlider x:Name="MasterSlider" DockPanel.Dock="Right" VerticalAlignment="Center" />
                             <TextBlock DockPanel.Dock="Right" Text="master" Margin="0,0,8,0" Style="{StaticResource LabelText}" />
-                            <CheckBox x:Name="MixToggle" Content="mix kept tracks into one" Style="{StaticResource AsciiToggle}"
+                            <CheckBox x:Name="MixToggle" Content="mix audio tracks into one" Style="{StaticResource AsciiToggle}"
                                       VerticalAlignment="Center" />
-                            <TextBlock x:Name="AudioSummary" Margin="16,0,0,0" Style="{StaticResource LabelText}" />
                         </DockPanel>
                     </StackPanel>
                 </ui:AsciiBox>
@@ -126,24 +142,6 @@
                                 Style="{StaticResource AsciiButton}" Click="BrowseClicked" />
                     </Grid>
                 </ui:AsciiBox>
-
-                <!-- Status and actions -->
-                <Border x:Name="ActionPanel" Margin="0,12,0,0" Padding="12,8,8,8">
-                    <DockPanel>
-                        <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="CREATE COPY"
-                                Style="{StaticResource PrimaryButton}" Click="CreateClicked" />
-                        <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="CANCEL" Margin="0,0,10,0"
-                                Style="{StaticResource AsciiButton}" Click="CancelClicked" />
-                        <Button x:Name="PlayButton" DockPanel.Dock="Right" Content="PLAY PREVIEW" Margin="0,0,10,0"
-                                Style="{StaticResource PrimaryButton}" Click="PlayClicked"
-                                ToolTip="Render the real copy and play it, compression and audio changes included" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock x:Name="StatusText" Style="{StaticResource BaseText}" Text="&gt; ready"
-                                       TextTrimming="CharacterEllipsis" />
-                            <ui:AsciiBar x:Name="ProgressBar" ShowPercent="True" Margin="0,3,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
             </StackPanel>
         </Grid>
     </DockPanel>

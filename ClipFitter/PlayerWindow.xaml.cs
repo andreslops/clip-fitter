@@ -189,7 +189,7 @@ public partial class PlayerWindow : Window
 
         SetMode(Mode.Rendering);
         resumeAfterRender = true;
-        ToggleButton.Content = "PAUSE";
+        ShowToggle(playing: true);
         Say(pictureToo ? "rendering the real copy..." : "updating the sound...");
         if (pictureToo)
         {
@@ -219,7 +219,7 @@ public partial class PlayerWindow : Window
                 }
                 cancel.ThrowIfCancellationRequested();
                 var hasSound = job.Audio.Kept().Length > 0 && PreviewFiles.SoundToWav(source!, wav);
-                Dispatcher.BeginInvoke(() => Rendered(jobNumber, job.First, picture, soundKey, clip, size, hasSound ? wav : null));
+                Dispatcher.BeginInvoke(() => Rendered(jobNumber, picture, soundKey, clip, size, hasSound ? wav : null));
             }
             catch (OperationCanceledException) { }
             catch (Exception error)
@@ -252,7 +252,7 @@ public partial class PlayerWindow : Window
         Say("render failed: " + (last.Length > 90 ? last[..90] : last), Palette.End);
     }
 
-    void Rendered(int job, int sourceFirst, string picture, string soundKey, Video? clip, long size, string? wav)
+    void Rendered(int job, string picture, string soundKey, Video? clip, long size, string? wav)
     {
         if (job != renderJob || closed)
             return;
@@ -261,7 +261,6 @@ public partial class PlayerWindow : Window
             PreviewFiles.Discard(files.Clip?.Path);
             files.Clip = clip;
             files.Size = size;
-            files.SourceFirst = sourceFirst;
         }
         PreviewFiles.Discard(files.Wav);
         files.PictureKey = picture;
@@ -277,27 +276,17 @@ public partial class PlayerWindow : Window
     void LoadSound()
     {
         UnloadSound();
-        var clip = files.Clip!;
-        var info = $"rendered copy: {files.Size / (double)Tools.MB:0.00} MB, {files.Size * 8 / clip.Duration / 1e6:0.0} Mbps";
-        var colour = Palette.Label;
+        Say("");                    // done rendering: clear the progress message
         if (files.Wav == null)
+            return;
+        try
         {
-            info += "  |  silent";
+            sound = new Sound(files.Wav);
         }
-        else
+        catch (Exception error) when (error is InvalidOperationException or FormatException)
         {
-            try
-            {
-                sound = new Sound(files.Wav);
-            }
-            catch (Exception error) when (error is InvalidOperationException or FormatException)
-            {
-                (info, colour) = ($"no sound: {error.Message}", Palette.Warn);
-            }
+            Say($"no sound: {error.Message}", Palette.Warn);
         }
-        if (app.Audio.Kept().Length > 1 && !app.Audio.Mix)
-            info += "  |  all tracks heard together";
-        Say(info, colour);
     }
 
     void UnloadSound()
@@ -358,7 +347,7 @@ public partial class PlayerWindow : Window
         else if (mode == Mode.Rendering)
         {
             resumeAfterRender = !resumeAfterRender;
-            ToggleButton.Content = resumeAfterRender ? "PAUSE" : "PLAY";
+            ShowToggle(resumeAfterRender);
         }
         else
             Play();
@@ -378,9 +367,12 @@ public partial class PlayerWindow : Window
     {
         Halt();
         SetMode(Mode.Stopped);
-        ToggleButton.Content = "PLAY";
+        ShowToggle(playing: false);
         WakeControls();
     }
+
+    /// <summary>The play button shows what pressing it does: pause while playing, otherwise play.</summary>
+    void ShowToggle(bool playing) => ToggleButton.Content = FindResource(playing ? "IconPause" : "IconPlay");
 
     /// <summary>Stops sound and decoding without forgetting the position.</summary>
     void Halt()
@@ -488,7 +480,7 @@ public partial class PlayerWindow : Window
         if (mode == Mode.Rendering)
         {
             resumeAfterRender = resume;
-            ToggleButton.Content = resume ? "PAUSE" : "PLAY";
+            ShowToggle(resume);
         }
         else if (!resume)
         {
@@ -521,7 +513,7 @@ public partial class PlayerWindow : Window
             Topmost = false;
             (Left, Top, Width, Height) = (windowedBounds.Left, windowedBounds.Top, windowedBounds.Width, windowedBounds.Height);
         }
-        FullscreenButton.Content = fullscreen ? "WINDOW" : "FULLSCREEN";
+        FullscreenButton.Content = FindResource(fullscreen ? "IconExitFullscreen" : "IconFullscreen");
         RoundedCorners.Update(this);
         WakeControls();
         Activate();
@@ -602,7 +594,7 @@ public partial class PlayerWindow : Window
             (int)Math.Round((Surface.ActualHeight - (fullscreen ? 0 : Controls.ActualHeight)) * scale));
         stream = new FrameStream(clip, offset, next == Mode.Still ? offset : clip.Count - 1, width, height);
         SetMode(next);
-        ToggleButton.Content = next == Mode.Still ? "PLAY" : "PAUSE";
+        ShowToggle(next != Mode.Still);
     }
 
     void SetMode(Mode next)
@@ -674,7 +666,7 @@ public partial class PlayerWindow : Window
             return;
         }
         SeekBar.Value = offset / (double)Math.Max(1, clip.Count - 1);
-        ClockText.Text = $"{clip.Times[offset]:0.00} / {clip.Duration:0.00} s   frame {files.SourceFirst + offset + 1}";
+        ClockText.Text = $"{clip.Times[offset]:0.00} / {clip.Duration:0.00} s";
     }
 
     /// <summary>The current position within the copy, for tests.</summary>

@@ -36,7 +36,6 @@ public sealed class EdgeCard : AsciiBox
     {
         Side = side;
         Title = side == 0 ? "START" : "END";
-        Hint = side == 0 ? "first frame kept" : "last frame kept";
         TitleBrush = side == 0 ? Palette.Start : Palette.End;
 
         // ---- preview
@@ -94,12 +93,6 @@ public sealed class EdgeCard : AsciiBox
         body.Children.Add(fields);
         body.Children.Add(steps);
         Child = body;
-    }
-
-    /// <summary>Marks this card as the one the arrow keys move.</summary>
-    public bool Active
-    {
-        set => Marker = value ? "<< arrow keys" : "";
     }
 
     /// <summary>Shows a decoded frame. Its pixels are shown 1:1 for a sharp picture.</summary>

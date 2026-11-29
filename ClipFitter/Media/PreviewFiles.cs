@@ -31,9 +31,6 @@ public sealed class PreviewFiles
     /// <summary>All audio of the copy, mixed for listening; null when the copy is silent.</summary>
     public string? Wav { get; set; }
 
-    /// <summary>The first frame of the selection the render was made from (for frame numbers).</summary>
-    public int SourceFirst { get; set; }
-
     public string? Folder => folder;
 
     public string NewPath(string extension)

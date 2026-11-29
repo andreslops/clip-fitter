@@ -168,12 +168,7 @@ public partial class MainWindow
 
     // ---- keyboard
 
-    void SetActive(int side)
-    {
-        active = side;
-        for (var i = 0; i < cards.Count; i++)
-            cards[i].Active = i == side;
-    }
+    void SetActive(int side) => active = side;
 
     void Pick(EdgeCard card)
     {

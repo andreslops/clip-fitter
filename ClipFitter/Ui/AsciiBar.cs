@@ -1,12 +1,11 @@
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace ClipFitter.Ui;
 
 /// <summary>
 /// A bar drawn as <c>[######.........]</c> that fills its width.
-/// Used for encoding progress (with a percentage) and as the player's seek bar (clickable).
+/// Used for encoding progress, with a percentage.
 /// </summary>
 public class AsciiBar : FrameworkElement
 {
@@ -14,12 +13,6 @@ public class AsciiBar : FrameworkElement
 
     /// <summary>Show the percentage after the bar.</summary>
     public bool ShowPercent { get; set; }
-
-    /// <summary>The bar can be clicked and dragged; Scrub reports where.</summary>
-    public bool Interactive { get; set; }
-
-    /// <summary>Fraction under the pointer, while pressed (Done = false) and on release (Done = true).</summary>
-    public event Action<double, bool>? Scrub;
 
     public AsciiBar() => IsEnabledChanged += (_, _) => InvalidateVisual();
 
@@ -59,34 +52,5 @@ public class AsciiBar : FrameworkElement
         Put("]", Palette.Label);
         if (ShowPercent)
             Put($" {value * 100,3:0}%", Palette.Text);
-    }
-
-    double FractionAt(MouseEventArgs e)
-    {
-        var cell = Cell.Width;
-        return Math.Clamp((e.GetPosition(this).X - cell) / (cell * Cells), 0, 1);
-    }
-
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
-    {
-        if (!Interactive || !IsEnabled)
-            return;
-        CaptureMouse();
-        Scrub?.Invoke(FractionAt(e), false);
-        e.Handled = true;
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        if (IsMouseCaptured)
-            Scrub?.Invoke(FractionAt(e), false);
-    }
-
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        if (!IsMouseCaptured)
-            return;
-        ReleaseMouseCapture();
-        Scrub?.Invoke(FractionAt(e), true);
     }
 }
