@@ -11,9 +11,7 @@ vídeo é codificado em H.264 na GPU com o NVIDIA NVENC, ou na CPU com o x264 em
 
 ## Recursos
 
-- **Corte no quadro exato.** Prévias ao vivo do primeiro e do último quadro mantidos, que você pode
-  avançar com as setas do teclado ou com os botões, arrastar na linha do tempo ou digitar como
-  número do quadro ou tempo.
+- **Corte de clips:** Corte seus clips no frame exato que desejar.
 - **Cabe no limite de tamanho.** A taxa de bits é calculada a partir do limite e da duração da
   seleção; se ainda assim a cópia ficar grande demais, ela é codificada de novo até caber.
 - **Controle de áudio.** Mantenha ou descarte cada faixa, ajuste o volume dela e um volume geral
@@ -21,7 +19,6 @@ vídeo é codificado em H.264 na GPU com o NVIDIA NVENC, ou na CPU com o x264 em
 - **Prévia do resultado real.** O player renderiza a cópia de verdade, então você vê a compressão e
   ouve as mudanças no áudio antes de salvar.
 - **Menu do botão direito.** Abra um vídeo no Clip Fitter ou comprima-o na hora, sem abrir a janela.
-- **Lembra o seu limite de tamanho** entre uma execução e outra.
 
 ![O player de prévia tocando a cópia renderizada](docs/preview-player.png)
 

@@ -11,8 +11,7 @@ the CPU with x264 on PCs without it.
 
 ## Features
 
-- **Trim to the exact frame.** Live previews of the first and last frame kept, which you can step
-  with the arrow keys or buttons, drag on the timeline, or type as a frame number or time.
+- **Clip trimming:** Trim your clips with frame-exact selection.
 - **Fits the size limit.** The bitrate is worked out from the limit and the length of your
   selection; if a copy still comes out too big, it is encoded again until it fits.
 - **Audio control.** Keep or drop each track, set its volume and a master volume (up to 300 %),
@@ -21,7 +20,6 @@ the CPU with x264 on PCs without it.
   hear the audio changes before saving.
 - **Right-click menu.** Open a video in Clip Fitter, or compress it right away without opening
   the window.
-- **Remembers your size limit** between runs.
 
 ![The preview player playing the rendered copy](docs/preview-player.png)
 
