@@ -1,0 +1,151 @@
+﻿<Window x:Class="ClipFitter.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:ClipFitter.Ui"
+        Title="Clip Fitter"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        WindowStyle="None" ResizeMode="CanMinimize" SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        Background="{x:Static ui:Palette.Panel}"
+        UseLayoutRounding="True" AllowDrop="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <!-- Our own title bar and frame (rounded, anti-aliased corners: see Ui/RoundedCorners.cs). -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Border x:Name="FrameBorder" BorderBrush="{x:Static ui:Palette.Frame}" BorderThickness="1">
+    <DockPanel>
+        <!-- ===== Title bar ===== -->
+        <Border DockPanel.Dock="Top" Height="34" Background="{x:Static ui:Palette.TitleBar}"
+                BorderBrush="{x:Static ui:Palette.Frame}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="x" Style="{StaticResource CloseCaptionButton}"
+                        Click="CloseClicked" ToolTip="Close" />
+                <Button DockPanel.Dock="Right" Content="_" Style="{StaticResource CaptionButton}"
+                        Click="MinimizeClicked" ToolTip="Minimize" />
+                <Button x:Name="MenuButton" DockPanel.Dock="Right" Style="{StaticResource AsciiButton}" Margin="0,0,8,0"
+                        VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
+                        ToolTipService.ShowOnDisabled="True" Click="MenuClicked" />
+                <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/icon.ico" Width="18" Height="18"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="CLIP FITTER" Margin="10,0,0,0" Style="{StaticResource BaseText}"
+                               Foreground="{x:Static ui:Palette.Heading}" FontWeight="Bold" />
+                    <TextBlock Text="::  fit clips under a size limit" Margin="12,1,0,0" Style="{StaticResource HintText}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== Sky, with the panels on frosted glass ===== -->
+        <Grid x:Name="Stage">
+            <!-- In a Canvas so the painted bitmap never decides the window's size. -->
+            <Canvas>
+                <Image x:Name="SkyImage" Stretch="None" />
+            </Canvas>
+
+            <StackPanel x:Name="Panels" Margin="200,10,200,14">
+
+                <!-- Title over the sky -->
+                <Grid>
+                    <TextBlock Text="CLIP FITTER" Style="{StaticResource BaseText}" FontSize="40" FontWeight="Bold"
+                               Foreground="{x:Static ui:Palette.Heading}" Margin="2,4,0,0">
+                        <TextBlock.Effect>
+                            <DropShadowEffect Color="Black" BlurRadius="8" ShadowDepth="0" Opacity="0.9" />
+                        </TextBlock.Effect>
+                    </TextBlock>
+                </Grid>
+
+                <Border x:Name="InfoPanel" Margin="0,8,0,0" Padding="12,6,6,6">
+                    <DockPanel>
+                        <Button x:Name="OpenButton" DockPanel.Dock="Right" Content="OPEN VIDEO"
+                                Style="{StaticResource PrimaryButton}" Click="OpenClicked" />
+                        <TextBlock x:Name="InfoText" Style="{StaticResource BaseText}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
+
+                <!-- START and END cards are built in code (MainWindow.Cards.cs) -->
+                <Grid x:Name="Cards" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                </Grid>
+
+                <!-- Trim -->
+                <ui:AsciiBox x:Name="TrimBox" Title="TRIM" Hint="drag the [ and ] handles" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="SelectionText" Style="{StaticResource BaseText}" Text="no selection" />
+                        <ui:Timeline x:Name="TimelineBar" Margin="0,4,0,0" />
+                    </StackPanel>
+                </ui:AsciiBox>
+
+                <!-- Audio -->
+                <ui:AsciiBox x:Name="AudioBox" Title="AUDIO" Hint="volume per track, then master" Margin="0,12,0,0">
+                    <StackPanel>
+                        <ScrollViewer x:Name="TrackScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <StackPanel x:Name="TrackList" />
+                        </ScrollViewer>
+                        <DockPanel Margin="0,6,0,0">
+                            <ui:AsciiSlider x:Name="MasterSlider" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="master" Margin="0,0,8,0" Style="{StaticResource LabelText}" />
+                            <CheckBox x:Name="MixToggle" Content="mix kept tracks into one" Style="{StaticResource AsciiToggle}"
+                                      VerticalAlignment="Center" />
+                            <TextBlock x:Name="AudioSummary" Margin="16,0,0,0" Style="{StaticResource LabelText}" />
+                        </DockPanel>
+                    </StackPanel>
+                </ui:AsciiBox>
+
+                <!-- Output -->
+                <ui:AsciiBox x:Name="OutputBox" Title="OUTPUT" Margin="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="size limit" Style="{StaticResource LabelText}" />
+                        <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="10,0,0,0">
+                            <TextBox x:Name="SizeBox" Text="20" Width="80" Style="{StaticResource AsciiTextBox}" />
+                            <TextBlock Text="MB" Margin="6,0,20,0" Style="{StaticResource LabelText}" />
+                            <TextBlock x:Name="EstimateText" Style="{StaticResource BaseText}" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="1" Text="save as" Margin="0,8,0,0" Style="{StaticResource LabelText}" />
+                        <TextBox x:Name="OutputPathBox" Grid.Row="1" Grid.Column="1" Margin="10,8,8,0"
+                                 Style="{StaticResource AsciiTextBox}" />
+                        <Button x:Name="BrowseButton" Grid.Row="1" Grid.Column="2" Margin="0,8,0,0" Content="BROWSE"
+                                Style="{StaticResource AsciiButton}" Click="BrowseClicked" />
+                    </Grid>
+                </ui:AsciiBox>
+
+                <!-- Status and actions -->
+                <Border x:Name="ActionPanel" Margin="0,12,0,0" Padding="12,8,8,8">
+                    <DockPanel>
+                        <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="CREATE COPY"
+                                Style="{StaticResource PrimaryButton}" Click="CreateClicked" />
+                        <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="CANCEL" Margin="0,0,10,0"
+                                Style="{StaticResource AsciiButton}" Click="CancelClicked" />
+                        <Button x:Name="PlayButton" DockPanel.Dock="Right" Content="PLAY PREVIEW" Margin="0,0,10,0"
+                                Style="{StaticResource PrimaryButton}" Click="PlayClicked"
+                                ToolTip="Render the real copy and play it, compression and audio changes included" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock x:Name="StatusText" Style="{StaticResource BaseText}" Text="&gt; ready"
+                                       TextTrimming="CharacterEllipsis" />
+                            <ui:AsciiBar x:Name="ProgressBar" ShowPercent="True" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+    </Border>
+</Window>

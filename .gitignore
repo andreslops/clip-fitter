@@ -1,0 +1,12 @@
+# Build output
+ClipFitter/bin/
+ClipFitter/obj/
+app/
+dist/
+
+# Editors
+.vs/
+*.user
+
+# Shortcuts
+*.lnk

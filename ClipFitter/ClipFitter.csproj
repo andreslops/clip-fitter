@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ClipFitter</RootNamespace>
+    <AssemblyName>ClipFitter</AssemblyName>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>2.0.0</Version>
+    <Product>Clip Fitter</Product>
+    <!-- One small exe that uses the installed .NET 8 Desktop Runtime. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <!-- Portable=true: one big exe for other PCs, with .NET and ffmpeg inside. It unpacks itself
+       to the temp folder the first time it runs. See README.md. -->
+  <PropertyGroup Condition="'$(Portable)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <FfmpegFolder Condition="'$(FfmpegFolder)' == ''">C:/ffmpeg</FfmpegFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Portable)' == 'true'">
+    <Content Include="$(FfmpegFolder)/bin/ffmpeg.exe;$(FfmpegFolder)/bin/ffprobe.exe"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(FfmpegFolder)/LICENSE" Link="ffmpeg-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\icon.ico" />
+  </ItemGroup>
+
+</Project>
