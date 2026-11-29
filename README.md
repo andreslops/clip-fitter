@@ -1,3 +1,5 @@
+**English** | [Português](README.pt-BR.md)
+
 # Clip Fitter
 
 A small Windows app that makes frame-exact trimmed copies of video clips that fit under a size
