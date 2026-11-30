@@ -33,7 +33,7 @@ and `ffprobe` are no longer needed.
 |---|---|---|
 | Window on screen after launch | 520 ms | 70 ms |
 | Open a video until the START and END pictures show | 1.0–1.3 s | 0.16–0.25 s |
-| Jump to a far frame right after opening | 220 ms | 7 ms |
+| Jump to a far frame right after opening | 220 ms | 30 ms |
 | Preview player: step one frame | 130–170 ms | 5 ms |
 | Preview player: seek to another point | 200 ms | 115 ms |
 | Play preview until it is playing (10 s selection) | 4.0 s | 3.5 s |

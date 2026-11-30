@@ -32,7 +32,7 @@ e o `ffprobe` não são mais necessários.
 |---|---|---|
 | Janela na tela após abrir o programa | 520 ms | 70 ms |
 | Abrir um vídeo até aparecerem as imagens de START e END | 1,0–1,3 s | 0,16–0,25 s |
-| Pular para um quadro distante logo após abrir | 220 ms | 7 ms |
+| Pular para um quadro distante logo após abrir | 220 ms | 30 ms |
 | Player de prévia: avançar ou voltar um quadro | 130–170 ms | 5 ms |
 | Player de prévia: ir para outro ponto | 200 ms | 115 ms |
 | Play preview até começar a tocar (seleção de 10 s) | 4,0 s | 3,5 s |
