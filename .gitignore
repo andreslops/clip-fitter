@@ -1,8 +1,8 @@
 # Build output
-ClipFitter/bin/
-ClipFitter/obj/
-app/
-dist/
+/build/
+/build-selftest/
+/app/
+/dist/
 
 # Editors
 .vs/
@@ -10,3 +10,6 @@ dist/
 
 # Shortcuts
 *.lnk
+
+# Downloaded FFmpeg libraries
+/third_party/

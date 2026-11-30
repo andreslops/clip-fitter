@@ -1,44 +1,46 @@
-# Builds the self-contained exe to share: .NET and ffmpeg are packed inside, so the other PC
-# only needs 64-bit Windows 10 or 11.
+# Builds the app and zips it with ffmpeg.exe, to share: the other PC only needs 64-bit
+# Windows 10 or 11.
 #
-#   .\build-portable.ps1                              writes dist\ClipFitter.exe and dist\ClipFitter.zip
+#   .\build-portable.ps1                              writes dist\ClipFitter.zip
 #   .\build-portable.ps1 -FfmpegFolder D:\ffmpeg      takes ffmpeg from another folder
+#   .\build-portable.ps1 -OutputFolder D:\share       writes the zip somewhere else
 #
-# Needs the .NET 8 SDK and an ffmpeg build with libx264 (bin\ffmpeg.exe, bin\ffprobe.exe, LICENSE).
+# Needs what build.bat needs, and an ffmpeg build with libx264 (bin\ffmpeg.exe and LICENSE).
 # ffmpeg builds with libx264 are GPL software: the zip includes its licence; also say where the
 # source is when sharing.
 
-param([string]$FfmpegFolder = "C:\ffmpeg")
+param(
+    [string]$FfmpegFolder = "C:\ffmpeg",
+    [string]$OutputFolder = (Join-Path $PSScriptRoot "dist")
+)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"    # the progress bar makes zipping much slower
 
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw "The .NET 8 SDK was not found: https://dotnet.microsoft.com/download/dotnet/8.0"
-}
-foreach ($file in "bin\ffmpeg.exe", "bin\ffprobe.exe", "LICENSE") {
+foreach ($file in "bin\ffmpeg.exe", "LICENSE") {
     if (-not (Test-Path (Join-Path $FfmpegFolder $file))) {
         throw "$file was not found in $FfmpegFolder. Point -FfmpegFolder at an ffmpeg build."
     }
 }
-$FfmpegFolder = (Resolve-Path $FfmpegFolder).Path.TrimEnd('\')
 
-$project = Join-Path $PSScriptRoot "ClipFitter"
-$dist = Join-Path $PSScriptRoot "dist"
-$exe = Join-Path $dist "ClipFitter.exe"
-$licence = Join-Path $dist "ffmpeg-LICENSE.txt"
-$zip = Join-Path $dist "ClipFitter.zip"
-
-Write-Output "Building $exe ..."
-dotnet publish $project -c Release -p:Portable=true "-p:FfmpegFolder=$FfmpegFolder" -o $dist
+& (Join-Path $PSScriptRoot "build.bat")
 if ($LASTEXITCODE -ne 0) {
     throw "The build failed."
 }
 
-Write-Output "Zipping ..."
-Copy-Item (Join-Path $FfmpegFolder "LICENSE") $licence -Force
-Compress-Archive -Path $exe, $licence -DestinationPath $zip -Force
+# Gather the files in a folder of their own, so that unzipping makes one "ClipFitter" folder.
+$staging = Join-Path ([IO.Path]::GetTempPath()) ("ClipFitter-portable-" + [guid]::NewGuid())
+$folder = Join-Path $staging "ClipFitter"
+New-Item -ItemType Directory -Force $folder, $OutputFolder | Out-Null
+$app = Join-Path $PSScriptRoot "app"
+Copy-Item (Join-Path $app "ClipFitter.exe"), (Join-Path $app "ffmpeg-libraries-LICENSE.txt") $folder
+Copy-Item (Join-Path $app "*.dll") $folder
+Copy-Item (Join-Path $FfmpegFolder "bin\ffmpeg.exe") $folder
+Copy-Item (Join-Path $FfmpegFolder "LICENSE") (Join-Path $folder "ffmpeg-LICENSE.txt")
 
-foreach ($file in $exe, $zip) {
-    Write-Output ("{0}  ({1:N0} MB)" -f $file, ((Get-Item $file).Length / 1e6))
-}
+Write-Output "Zipping ..."
+$zip = Join-Path $OutputFolder "ClipFitter.zip"
+Compress-Archive -Path $folder -DestinationPath $zip -Force
+Remove-Item $staging -Recurse -Force
+
+Write-Output ("{0}  ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1e6))

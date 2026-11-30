@@ -22,44 +22,67 @@ vídeo é codificado em H.264 na GPU com o NVIDIA NVENC, ou na CPU com o x264 em
 
 ![O player de prévia tocando a cópia renderizada](docs/preview-player.png)
 
+## A reescrita em C++
+
+O Clip Fitter foi reescrito de C# e .NET para C++ nativo. A interface é desenhada com Direct2D e
+DirectComposition, e o vídeo é decodificado na GPU pelas bibliotecas do FFmpeg. O runtime do .NET
+e o `ffprobe` não são mais necessários.
+
+| | Versão em C# | Agora |
+|---|---|---|
+| Janela na tela após abrir o programa | 520 ms | 70 ms |
+| Abrir um vídeo até aparecerem as imagens de START e END | 1,0–1,3 s | 0,16–0,25 s |
+| Pular para um quadro distante logo após abrir | 220 ms | 7 ms |
+| Player de prévia: avançar ou voltar um quadro | 130–170 ms | 5 ms |
+| Player de prévia: ir para outro ponto | 200 ms | 115 ms |
+| Play preview até começar a tocar (seleção de 10 s) | 4,0 s | 3,5 s |
+
+Medido em um PC com GPU NVIDIA, com um clipe de teste de 60 segundos em 1080p60 (50 Mbit/s, um
+keyframe a cada meio segundo); tempos típicos (mediana), e para a janela, aberturas repetidas. O
+passo com as setas é instantâneo e a reprodução mantém 60 fps nas duas versões. Um caso ficou mais
+lento: a versão em C# continuava decodificando o clipe inteiro para o disco e, depois disso, seus
+saltos distantes levavam menos de 10 ms, contra cerca de 30 ms agora.
+
 ## Requisitos
 
 - Windows 10 ou 11, 64 bits
 - Recomendado: uma GPU NVIDIA com driver atualizado. Sem ela, o vídeo é codificado na CPU, o que é
   mais lento (o painel OUTPUT mostra qual está em uso)
-- [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0): o SDK para compilar, ou apenas o
-  Desktop Runtime para executar uma cópia já compilada
-- [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` e `ffprobe.exe` no `PATH` ou em
+- [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` ao lado do aplicativo, no `PATH` ou em
   `C:\ffmpeg\bin`
 
 A interface do aplicativo é em inglês.
 
 ## Compilação
 
-Na pasta do repositório:
+É preciso ter o [Visual Studio 2022](https://visualstudio.microsoft.com/) com a carga de trabalho
+de desenvolvimento para desktop com C++, o [CMake](https://cmake.org/download/) e o
+[Ninja](https://ninja-build.org/) no `PATH`, e as bibliotecas do FFmpeg: baixe
+[ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip)
+e extraia em `third_party\ffmpeg\`. Depois, na pasta do repositório:
 
 ```powershell
-dotnet publish ClipFitter -c Release -o app
+.\build.bat
 ```
 
-Depois, execute `app\ClipFitter.exe`.
+O script gera `app\ClipFitter.exe` com as DLLs do FFmpeg ao lado.
 
-### Um único exe para compartilhar
+### Uma cópia para compartilhar
 
-Isto empacota o .NET e o ffmpeg (obtido de `C:\ffmpeg`) em um único exe grande, de modo que o outro
-PC só precisa do Windows:
+Isto compacta o aplicativo compilado junto com o `ffmpeg.exe` (obtido de `C:\ffmpeg`), de modo que
+o outro PC só precisa do Windows:
 
 ```powershell
 .\build-portable.ps1
 ```
 
-O script gera `dist\ClipFitter.exe` e um `dist\ClipFitter.zip` pronto para enviar. Se o ffmpeg
-estiver em outro lugar, acrescente `-FfmpegFolder <pasta>`. Se o Windows disser que a execução de
-scripts está desabilitada, use
+O script gera `dist\ClipFitter.zip`: descompacte em qualquer lugar e execute
+`ClipFitter\ClipFitter.exe`. Se o ffmpeg estiver em outro lugar, acrescente `-FfmpegFolder <pasta>`.
+Se o Windows disser que a execução de scripts está desabilitada, use
 `powershell -ExecutionPolicy Bypass -File .\build-portable.ps1`.
 
-Compilações do ffmpeg feitas com `--enable-gpl` são software GPL: se você compartilhar o exe,
-repasse a licença do ffmpeg e informe onde está o código-fonte dele.
+Compilações do ffmpeg feitas com `--enable-gpl` são software GPL: se você compartilhar o zip,
+informe também onde está o código-fonte do ffmpeg. As licenças vão dentro do zip.
 
 ## Como usar
 
@@ -98,5 +121,5 @@ adicione-as de novo. Para removê-las, execute `.\context-menu.ps1 -Remove`.
 
 ## Desenvolvimento
 
-[ClipFitter/README.md](ClipFitter/README.md) (em inglês) descreve a organização do código e o
-autoteste embutido. `clip_fitter.pyw` é a versão original em Python, mantida como referência.
+[src/README.md](src/README.md) (em inglês) descreve como o aplicativo funciona, onde fica cada
+coisa e o autoteste. `clip_fitter.pyw` é a versão original em Python, mantida como referência.

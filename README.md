@@ -23,41 +23,63 @@ the CPU with x264 on PCs without it.
 
 ![The preview player playing the rendered copy](docs/preview-player.png)
 
+## The C++ rewrite
+
+Clip Fitter was rewritten from C# and .NET to native C++. The interface is drawn with Direct2D and
+DirectComposition, and video is decoded on the GPU through FFmpeg's libraries. The .NET runtime
+and `ffprobe` are no longer needed.
+
+| | C# version | Now |
+|---|---|---|
+| Window on screen after launch | 520 ms | 70 ms |
+| Open a video until the START and END pictures show | 1.0–1.3 s | 0.16–0.25 s |
+| Jump to a far frame right after opening | 220 ms | 7 ms |
+| Preview player: step one frame | 130–170 ms | 5 ms |
+| Preview player: seek to another point | 200 ms | 115 ms |
+| Play preview until it is playing (10 s selection) | 4.0 s | 3.5 s |
+
+Measured on one PC with an NVIDIA GPU, with a 60-second 1080p60 test clip (50 Mbit/s, a keyframe
+every half second); typical (median) times, repeat launches for the window. Arrow-key stepping is
+instant and playback holds 60 fps in both. One case is slower now: the C# version went on to decode
+the whole clip to disk, and after that its far jumps took under 10 ms, against about 30 ms now.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit
 - Recommended: an NVIDIA GPU with an up-to-date driver. Without one the video is encoded on the
   CPU, which is slower (the OUTPUT panel shows which is in use)
-- [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0): the SDK to build, or just the
-  Desktop Runtime to run a built copy
-- [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` and `ffprobe.exe` on `PATH` or in
+- [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` next to the app, on `PATH` or in
   `C:\ffmpeg\bin`
 
 ## Build
 
-From the repository folder:
+Needs [Visual Studio 2022](https://visualstudio.microsoft.com/) with the C++ desktop workload,
+[CMake](https://cmake.org/download/) and [Ninja](https://ninja-build.org/) on `PATH`, and FFmpeg's
+libraries: download
+[ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip)
+and extract it into `third_party\ffmpeg\`. Then, from the repository folder:
 
 ```powershell
-dotnet publish ClipFitter -c Release -o app
+.\build.bat
 ```
 
-Then run `app\ClipFitter.exe`.
+This writes `app\ClipFitter.exe` with the FFmpeg DLLs next to it.
 
-### A single exe to share
+### A copy to share
 
-This packs .NET and ffmpeg (taken from `C:\ffmpeg`) into one large exe, so the other PC only
+This zips the built app together with `ffmpeg.exe` (taken from `C:\ffmpeg`), so the other PC only
 needs Windows:
 
 ```powershell
 .\build-portable.ps1
 ```
 
-It writes `dist\ClipFitter.exe` and a `dist\ClipFitter.zip` ready to send. If ffmpeg is somewhere
-else, add `-FfmpegFolder <folder>`. If Windows says running scripts is disabled, use
+It writes `dist\ClipFitter.zip`: unzip it anywhere and run `ClipFitter\ClipFitter.exe`. If ffmpeg
+is somewhere else, add `-FfmpegFolder <folder>`. If Windows says running scripts is disabled, use
 `powershell -ExecutionPolicy Bypass -File .\build-portable.ps1` instead.
 
-ffmpeg builds made with `--enable-gpl` are GPL software: if you share the exe, pass on ffmpeg's
-licence and say where its source is.
+ffmpeg builds made with `--enable-gpl` are GPL software: if you share the zip, also say where
+ffmpeg's source is. The licences are inside the zip.
 
 ## Using it
 
@@ -95,5 +117,5 @@ To remove them, run `.\context-menu.ps1 -Remove`.
 
 ## Development
 
-[ClipFitter/README.md](ClipFitter/README.md) describes the code layout and the built-in self-test.
+[src/README.md](src/README.md) describes how the app works, where things are and the self-test.
 `clip_fitter.pyw` is the original Python version, kept for reference.
