@@ -1,4 +1,4 @@
-// The OUTPUT panel and the actions: size limit, file name, encoding and the preview player.
+// The OUTPUT column and the actions: size limit, file name, encoding and the preview player.
 #include <algorithm>
 #include <cmath>
 
@@ -11,19 +11,22 @@
 namespace app {
 namespace {
 
-constexpr float kLine = 16, kFieldHeight = 26;
+constexpr float kTextHeight = 18, kFieldHeight = 30, kNameWidth = 70;
 
 }  // namespace
 
 void MainWindow::BuildOutput() {
-    outputBox_ = Add<ui::AsciiBox>(L"OUTPUT");
-    sizeLabel_ = Add<ui::Label>(L"size limit", ui::palette::Label);
+    outputTitle_ = Add<ui::Label>(L"OUTPUT", ui::palette::Dim, ui::Font{ui::kSmallSize, DWRITE_FONT_WEIGHT_SEMI_BOLD});
+    encoder_ = Add<ui::Label>(L"", ui::palette::Faint, ui::Font{ui::kSmallSize});
+    encoder_->alignRight = true;
+    sizeLabel_ = Add<ui::Label>(L"size limit", ui::palette::Dim);
     sizeField_ = Add<ui::TextField>();
-    mbLabel_ = Add<ui::Label>(L"MB", ui::palette::Label);
-    estimate_ = Add<ui::Label>(L"", ui::palette::Text);
-    saveLabel_ = Add<ui::Label>(L"save as", ui::palette::Label);
+    mbLabel_ = Add<ui::Label>(L"MB", ui::palette::Dim);
+    estimate_ = Add<ui::Label>(L"", ui::palette::Dim);
+    estimate_->alignRight = true;
+    saveLabel_ = Add<ui::Label>(L"save as", ui::palette::Dim);
     pathField_ = Add<ui::TextField>();
-    browseButton_ = Add<ui::TextButton>(L"BROWSE");
+    browseButton_ = Add<ui::TextButton>(L"Browse");
     browseButton_->onClick = [this] { Browse(); };
 
     RestoreSizeLimit();
@@ -36,31 +39,30 @@ void MainWindow::BuildOutput() {
 }
 
 void MainWindow::LayOutOutput(const ui::Rect& area) {
-    const float scale = Scale();
-    outputBox_->SetBounds(area);
-    const float left = area.x + side_, right = area.x + contentWidth_ - side_;
-    float y = area.y + top_;
-    const float names = std::ceil(std::max(sizeLabel_->Width(scale), saveLabel_->Width(scale)));
-    const float fields = left + names + 10;
+    const float title = std::ceil(outputTitle_->Width());
+    outputTitle_->SetBounds({area.x, area.y, title, kTextHeight});
+    encoder_->SetBounds({area.x + title + 12, area.y, area.w - title - 12, kTextHeight});
 
-    sizeLabel_->SetBounds({left, y + 5, names, kLine});
-    sizeField_->SetBounds({fields, y, 80, kFieldHeight});
-    const float mb = std::ceil(mbLabel_->Width(scale));
-    mbLabel_->SetBounds({fields + 80 + 6, y + 5, mb, kLine});
-    const float estimate = mbLabel_->Bounds().Right() + 20;
-    estimate_->SetBounds({estimate, y + 5, right - estimate, kLine});
+    const float fields = area.x + kNameWidth + 8;
+    float y = area.y + 28;
+    sizeLabel_->SetBounds({area.x, y + 7, kNameWidth, kTextHeight});
+    sizeField_->SetBounds({fields, y + 1, 56, kFieldHeight});
+    const float mb = std::ceil(mbLabel_->Width());
+    mbLabel_->SetBounds({fields + 56 + 8, y + 7, mb, kTextHeight});
+    const float estimate = mbLabel_->Bounds().Right() + 8;
+    estimate_->SetBounds({estimate, y + 7, area.Right() - estimate, kTextHeight});
 
-    y += kFieldHeight + 8;
-    saveLabel_->SetBounds({left, y + 5, names, kLine});
-    const float browse = std::ceil(browseButton_->Width(scale));
-    browseButton_->SetBounds({right - browse, y, browse, kFieldHeight});
-    pathField_->SetBounds({fields, y, right - browse - 8 - fields, kFieldHeight});
+    y += 42;
+    saveLabel_->SetBounds({area.x, y + 7, kNameWidth, kTextHeight});
+    const float browse = browseButton_->Width();
+    browseButton_->SetBounds({area.Right() + 4 - browse, y + 1, browse, kFieldHeight});
+    pathField_->SetBounds({fields, y + 1, browseButton_->Bounds().x - 8 - fields, kFieldHeight});
 }
 
 // Chooses the encoder once the window is on screen, then says which one is in use: the CPU one
 // is noticeably slower. Nothing can be encoded before that.
 void MainWindow::CheckEncoder() {
-    outputBox_->SetHint(L"checking NVENC compatibility");
+    encoder_->Set(L"checking NVENC compatibility");
     checker_ = std::thread([this, alive = std::weak_ptr<bool>(alive_)] {
         const std::wstring problem = core::CheckEncoder();
         core::PostToUi([this, alive, problem] {
@@ -73,8 +75,8 @@ void MainWindow::CheckEncoder() {
                 return;
             }
             encoderChecked_ = true;
-            outputBox_->SetHint(core::VideoEncoder() == core::H264Encoder::X264 ? L"x264 H.264 on the CPU (no NVENC)"
-                                                                                : L"NVENC H.264");
+            encoder_->Set(core::VideoEncoder() == core::H264Encoder::X264 ? L"x264 H.264 on the CPU (no NVENC)"
+                                                                          : L"NVENC H.264");
             SetReady();
             UpdateEstimate();
         });
@@ -111,19 +113,19 @@ void MainWindow::UpdateEstimate() {
 
     const std::optional<core::EncodeJob> job = CurrentJob();
     if (!job) {
-        estimate_->Set(L"enter a size in MB", ui::palette::End);
+        estimate_->Set(L"enter a size in MB", ui::palette::Bright);
         return;
     }
     if (!outputChosen_ && !encoding_) pathField_->SetText(DefaultOutput());
     const int bps = core::PlanBitrate(*job).video;
     if (bps < core::kMinVideoBitrate) {
-        estimate_->Set(L"too long for this size", ui::palette::End);
+        estimate_->Set(L"too long for this size", ui::palette::Bright);
         return;
     }
     // Bits per pixel per frame: a rough guide to how the copy will look.
     const double quality = bps / (video_->width * (double)video_->height * video_->fps);
-    estimate_->Set(core::Format(L"video bitrate about %.2f Mbps%ls", bps / 1e6, quality < 0.04 ? L"   !! expect blocking" : L""),
-                   quality < 0.04 ? ui::palette::Warn : ui::palette::Text);
+    estimate_->Set(core::Format(L"video bitrate about %.2f Mbps%ls", bps / 1e6, quality < 0.04 ? L", expect blocking" : L""),
+                   quality < 0.04 ? ui::palette::Bright : ui::palette::Dim);
 }
 
 std::wstring MainWindow::DefaultOutput() const { return core::OutputPath(video_->path, sizeField_->Text()); }
@@ -165,7 +167,7 @@ void MainWindow::CreateCopy() {
 void MainWindow::StartEncoding(const core::EncodeJob& job, const std::wstring& output) {
     if (encoding_) return;
     progress_->SetValue(0);
-    Say(L"encoding...", ui::palette::Text);
+    Say(L"encoding...");
     if (previews_) previews_->SetQuiet(true);       // leave the machine to the encode
 
     encoding_ = std::make_unique<Encoding>();
@@ -179,8 +181,7 @@ void MainWindow::StartEncoding(const core::EncodeJob& job, const std::wstring& o
                 if (!still || !*still || !encoding_ || cancel->Cancelled()) return;
                 progress_->SetValue(fraction);
                 Say(attempt > 1 ? core::Format(L"encoding...  (attempt %d: lowering the bitrate to fit)", attempt)
-                                : std::wstring(L"encoding..."),
-                    ui::palette::Text);
+                                : std::wstring(L"encoding..."));
             });
         };
         try {
@@ -212,12 +213,12 @@ void MainWindow::FinishEncoding() {
     } else if (done->error.empty()) {
         progress_->SetValue(1);
         Say(core::Format(L"done: %.2f MB -> %ls", done->size / (double)core::kMB, core::FileName(done->output).c_str()),
-            ui::palette::Start);
+            ui::palette::Bright);
         outputChosen_ = false;
         pathField_->SetText(DefaultOutput());
     } else {
         progress_->SetValue(0);
-        Say(L"encoding failed", ui::palette::End);
+        Say(L"encoding failed", ui::palette::Bright);
         ShowError(Handle(), L"Encoding failed", done->error);
     }
 }

@@ -67,7 +67,7 @@ private:
     void CheckSettings();
     void EngineChanged();
 
-    void Say(const std::wstring& text, const ui::Color& colour = ui::palette::Label);
+    void Say(const std::wstring& text, const ui::Color& colour = ui::palette::Dim);
     void Toggle();
     void Pause();
     void Halt();
@@ -115,7 +115,6 @@ private:
     int wheelRemainder_ = 0;
     unsigned idleTimer_ = 0, hideTimer_ = 0, volumeTimer_ = 0, resizeTimer_ = 0;
 
-    ui::Image* icon_ = nullptr;
     ui::Label* title_ = nullptr;
     ui::CaptionButton *minimize_ = nullptr, *fullscreenCaption_ = nullptr, *close_ = nullptr;
     PictureSurface* picture_ = nullptr;
@@ -123,7 +122,7 @@ private:
     ui::ScrubBar* seek_ = nullptr;
     ui::IconButton *toggle_ = nullptr, *restart_ = nullptr, *back_ = nullptr, *next_ = nullptr, *full_ = nullptr;
     ui::Label *clock_ = nullptr, *masterLabel_ = nullptr, *note_ = nullptr;
-    ui::AsciiSlider* volume_ = nullptr;
+    ui::Slider* volume_ = nullptr;
 };
 
 }  // namespace app

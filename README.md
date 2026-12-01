@@ -47,7 +47,7 @@ the whole clip to disk, and after that its far jumps took under 10 ms, against a
 
 - Windows 10 or 11, 64-bit
 - Recommended: an NVIDIA GPU with an up-to-date driver. Without one the video is encoded on the
-  CPU, which is slower (the OUTPUT panel shows which is in use)
+  CPU, which is slower (the OUTPUT section shows which is in use)
 - [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` next to the app, on `PATH` or in
   `C:\ffmpeg\bin`
 
@@ -105,8 +105,8 @@ Sizes use 1 MB = 1,000,000 bytes.
 
 ### Right-click menu
 
-Click **Add to right-click menu** in the title bar to add two entries for `.mp4`, `.mkv` and
-`.mov` files, for your user only:
+Click **Add to right-click menu** at the bottom of the window to add two entries for `.mp4`,
+`.mkv` and `.mov` files, for your user only:
 
 - **Open with Clip Fitter**
 - **Compress with Clip Fitter** writes a copy of the whole video next to the original using your

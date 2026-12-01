@@ -7,26 +7,9 @@
 namespace ui {
 namespace {
 
-IDWriteTextFormat* Format(float size, bool bold) {
-    static std::map<std::pair<float, bool>, ComPtr<IDWriteTextFormat>> formats;
-    ComPtr<IDWriteTextFormat>& format = formats[{size, bold}];
-    if (!format) {
-        Graphics().write->CreateTextFormat(FontFamily(), nullptr, bold ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-                                           DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &format);
-        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    }
-    return format.Get();
-}
-
-ComPtr<IDWriteTextLayout> MakeLayout(const std::wstring& text, const Font& font, float pixelsPerDip, float width) {
+ComPtr<IDWriteTextLayout> MakeLayout(const std::wstring& text, const Font& font, float width) {
     ComPtr<IDWriteTextLayout> layout;
-    IDWriteFactory* write = Graphics().write.Get();
-    if (font.spacing == Spacing::Display) {
-        write->CreateGdiCompatibleTextLayout(text.c_str(), (UINT32)text.size(), Format(font.size, font.bold), width, 1000,
-                                             pixelsPerDip, nullptr, FALSE, &layout);
-    } else {
-        write->CreateTextLayout(text.c_str(), (UINT32)text.size(), Format(font.size, font.bold), width, 1000, &layout);
-    }
+    Graphics().write->CreateTextLayout(text.c_str(), (UINT32)text.size(), Format(font), width, 1000, &layout);
     return layout;
 }
 
@@ -63,47 +46,35 @@ Gfx& Graphics() {
     return gfx;
 }
 
-const wchar_t* FontFamily() {
-    static const wchar_t* family = [] {
-        const wchar_t* const families[] = {L"Cascadia Mono", L"Consolas", L"Courier New"};
-        ComPtr<IDWriteFontCollection> fonts;
-        Graphics().write->GetSystemFontCollection(&fonts);
-        for (const wchar_t* name : families) {
-            UINT32 index = 0;
-            BOOL exists = FALSE;
-            if (fonts && SUCCEEDED(fonts->FindFamilyName(name, &index, &exists)) && exists) return name;
-        }
-        return families[2];
-    }();
-    return family;
+IDWriteTextFormat* Format(const Font& font) {
+    static std::map<std::pair<float, DWRITE_FONT_WEIGHT>, ComPtr<IDWriteTextFormat>> formats;
+    ComPtr<IDWriteTextFormat>& format = formats[{font.size, font.weight}];
+    if (!format) {
+        Graphics().write->CreateTextFormat(L"Segoe UI", nullptr, font.weight, DWRITE_FONT_STYLE_NORMAL,
+                                           DWRITE_FONT_STRETCH_NORMAL, font.size, L"en-us", &format);
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    }
+    return format.Get();
 }
 
-const Cell& CellOf(const Font& font) {
-    static std::map<std::tuple<float, bool, Spacing>, Cell> cells;
-    auto key = std::make_tuple(font.size, font.bold, font.spacing);
-    auto found = cells.find(key);
-    if (found != cells.end()) return found->second;
-    ComPtr<IDWriteTextLayout> layout = MakeLayout(L"M", font, 1, 1000);
+float LineHeight(const Font& font) {
     DWRITE_TEXT_METRICS metrics{};
-    layout->GetMetrics(&metrics);
-    DWRITE_LINE_METRICS line{};
-    UINT32 lines = 0;
-    layout->GetLineMetrics(&line, 1, &lines);
-    return cells.emplace(key, Cell{metrics.widthIncludingTrailingWhitespace, line.height, line.baseline}).first->second;
+    Layout(L"M", font)->GetMetrics(&metrics);
+    return metrics.height;
 }
 
-IDWriteTextLayout* Layout(const std::wstring& text, const Font& font, float pixelsPerDip) {
-    using Key = std::tuple<std::wstring, float, bool, Spacing, float>;
+IDWriteTextLayout* Layout(const std::wstring& text, const Font& font) {
+    using Key = std::tuple<std::wstring, float, DWRITE_FONT_WEIGHT>;
     static std::map<Key, ComPtr<IDWriteTextLayout>> cache;
     if (cache.size() > 1500) cache.clear();     // changing numbers add up; start over now and then
-    ComPtr<IDWriteTextLayout>& layout = cache[Key{text, font.size, font.bold, font.spacing, pixelsPerDip}];
-    if (!layout) layout = MakeLayout(text, font, pixelsPerDip, 100000);
+    ComPtr<IDWriteTextLayout>& layout = cache[Key{text, font.size, font.weight}];
+    if (!layout) layout = MakeLayout(text, font, 100000);
     return layout.Get();
 }
 
-float TextWidth(const std::wstring& text, const Font& font, float pixelsPerDip) {
+float TextWidth(const std::wstring& text, const Font& font) {
     DWRITE_TEXT_METRICS metrics{};
-    Layout(text, font, pixelsPerDip)->GetMetrics(&metrics);
+    Layout(text, font)->GetMetrics(&metrics);
     return metrics.widthIncludingTrailingWhitespace;
 }
 
@@ -130,22 +101,26 @@ void Painter::Border(const Rect& rect, const Color& color, float thickness, floa
         context_->DrawRectangle(inner, Brush(color), thickness);
 }
 
+void Painter::Line(float x1, float y1, float x2, float y2, const Color& color, float thickness) {
+    context_->DrawLine(D2D1::Point2F(x1, y1), D2D1::Point2F(x2, y2), Brush(color), thickness);
+}
+
 void Painter::Ellipse(float x, float y, float radius, const Color& color) {
     context_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), radius, radius), Brush(color));
 }
 
 void Painter::Text(const std::wstring& text, const Font& font, float x, float top, const Color& color) {
     if (text.empty()) return;
-    context_->DrawTextLayout(D2D1::Point2F(x, top), Layout(text, font, scale_), Brush(color));
+    context_->DrawTextLayout(D2D1::Point2F(x, top), Layout(text, font), Brush(color));
 }
 
 void Painter::TextTrimmed(const std::wstring& text, const Font& font, float x, float top, float width, const Color& color) {
     if (text.empty() || width <= 0) return;
-    if (TextWidth(text, font, scale_) <= width) {
+    if (TextWidth(text, font) <= width) {
         Text(text, font, x, top, color);
         return;
     }
-    ComPtr<IDWriteTextLayout> layout = MakeLayout(text, font, scale_, width);
+    ComPtr<IDWriteTextLayout> layout = MakeLayout(text, font, width);
     Trim(layout.Get());
     context_->DrawTextLayout(D2D1::Point2F(x, top), layout.Get(), Brush(color));
 }
@@ -154,7 +129,7 @@ void Painter::Spans(const std::vector<Span>& spans, const Font& font, float x, f
     std::wstring all;
     for (const Span& span : spans) all += span.text;
     if (all.empty() || width <= 0) return;
-    ComPtr<IDWriteTextLayout> layout = MakeLayout(all, font, scale_, width);
+    ComPtr<IDWriteTextLayout> layout = MakeLayout(all, font, width);
     std::vector<ComPtr<ID2D1SolidColorBrush>> brushes;
     UINT32 start = 0;
     for (const Span& span : spans) {
@@ -162,7 +137,6 @@ void Painter::Spans(const std::vector<Span>& spans, const Font& font, float x, f
         brushes.emplace_back();
         context_->CreateSolidColorBrush(span.color, &brushes.back());
         layout->SetDrawingEffect(brushes.back().Get(), range);
-        if (span.bold) layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range);
         start += range.length;
     }
     Trim(layout.Get());

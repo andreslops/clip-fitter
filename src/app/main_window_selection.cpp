@@ -11,8 +11,9 @@
 namespace app {
 namespace {
 
-constexpr float kLine = 16, kFieldHeight = 26, kStepHeight = 20;
-constexpr float kFrameFieldWidth = 80, kTimeFieldWidth = 104;
+constexpr float kTextHeight = 18, kRowHeight = 34, kFieldHeight = 28, kStepWidth = 34, kStepHeight = 30;
+constexpr float kFrameFieldWidth = 52, kTimeFieldWidth = 60;
+const ui::Font kHeading{ui::kSmallSize, DWRITE_FONT_WEIGHT_SEMI_BOLD};
 const wchar_t* const kStepNames[6] = {L"-1s", L"-10", L"-1", L"+1", L"+10", L"+1s"};
 const Step kSteps[6] = {{0, -1}, {-10, 0}, {-1, 0}, {1, 0}, {10, 0}, {0, 1}};
 
@@ -21,17 +22,15 @@ const Step kSteps[6] = {{0, -1}, {-10, 0}, {-1, 0}, {1, 0}, {10, 0}, {0, 1}};
 void MainWindow::BuildCards() {
     for (int side = 0; side < 2; ++side) {
         Card& card = cards_[side];
-        const ui::Color accent = side == 0 ? ui::palette::Start : ui::palette::End;
-        card.box = Add<ui::AsciiBox>(side == 0 ? L"START" : L"END", accent);
-        card.preview = Add<PreviewView>(side, accent);
+        card.title = Add<ui::Label>(side == 0 ? L"START" : L"END", ui::palette::Dim, kHeading);
+        card.preview = Add<PreviewView>(side);
         card.preview->onPick = [this, side] { active_ = side; };
 
-        const ui::Font field{ui::kBodySize};
-        card.frameLabel = Add<ui::Label>(L"frame", ui::palette::Label, field);
+        card.frameLabel = Add<ui::Label>(L"frame", ui::palette::Dim);
         card.frameField = Add<ui::TextField>();
-        card.timeLabel = Add<ui::Label>(side == 0 ? L"starts at" : L"ends at", ui::palette::Label, field);
+        card.timeLabel = Add<ui::Label>(side == 0 ? L"starts at" : L"ends at", ui::palette::Dim);
         card.timeField = Add<ui::TextField>();
-        card.unitLabel = Add<ui::Label>(L"s", ui::palette::Label, field);
+        card.unitLabel = Add<ui::Label>(L"s", ui::palette::Dim);
         for (const bool time : {false, true}) {
             ui::TextField* box = time ? card.timeField : card.frameField;
             box->onChange = [this, side, time] { Typing(side, time); };
@@ -42,54 +41,44 @@ void MainWindow::BuildCards() {
             box->onKey = [this, side, time](const ui::KeyEvent& event) { return FieldKey(side, time, event); };
         }
         for (int i = 0; i < 6; ++i) {
-            card.steps[i] = Add<ui::TextButton>(kStepNames[i]);
+            card.steps[i] = Add<ui::TextButton>(kStepNames[i], ui::TextButton::Style::Small);
             card.steps[i]->onClick = [this, side, i] { StepBy(side, kSteps[i]); };
         }
     }
 }
 
 void MainWindow::BuildSelection() {
-    trimBox_ = Add<ui::AsciiBox>(L"TRIM");
-    selectionText_ = Add<ui::Label>(L"no selection", ui::palette::Text);
+    trimTitle_ = Add<ui::Label>(L"TRIM", ui::palette::Dim, kHeading);
+    selectionText_ = Add<ui::Label>(L"no selection", ui::palette::Dim);
+    selectionText_->alignRight = true;
     timeline_ = Add<ui::Timeline>();
     timeline_->onPress = [this](double fraction) { TimelinePressed(fraction); };
     timeline_->onDrag = [this](double fraction) { TimelineDragged(fraction); };
 }
 
+// The heading, the picture, then "frame [...]  starts at [...] s" with the step buttons.
 void MainWindow::LayOutCard(int side, const ui::Rect& area) {
     Card& card = cards_[side];
-    const float scale = Scale();
-    card.box->SetBounds(area);
-    const float x = area.x + side_, top = area.y + top_;
-    card.preview->SetBounds({x, top, previewWidth_, previewHeight_});
+    card.title->SetBounds({area.x, area.y, area.w, kTextHeight});
+    card.preview->SetBounds({area.x, area.y + 26, previewWidth_, previewHeight_});
     card.preview->Place();
 
-    // "frame [...]   starts at [...] s", centred.
-    const float frame = std::ceil(card.frameLabel->Width(scale));
-    const float time = std::ceil(card.timeLabel->Width(scale));
-    const float unit = std::ceil(card.unitLabel->Width(scale));
-    const float total = frame + 8 + kFrameFieldWidth + 18 + time + 8 + kTimeFieldWidth + 6 + unit;
-    float at = std::floor(x + (previewWidth_ - total) / 2 + 0.5f);
-    float y = top + previewHeight_ + 10;
-    card.frameLabel->SetBounds({at, y + 5, frame, kLine});
-    at += frame + 8;
-    card.frameField->SetBounds({at, y, kFrameFieldWidth, kFieldHeight});
-    at += kFrameFieldWidth + 18;
-    card.timeLabel->SetBounds({at, y + 5, time, kLine});
-    at += time + 8;
-    card.timeField->SetBounds({at, y, kTimeFieldWidth, kFieldHeight});
-    at += kTimeFieldWidth + 6;
-    card.unitLabel->SetBounds({at, y + 5, unit, kLine});
+    float y = area.y + 26 + previewHeight_ + 10;
+    float x = area.x;
+    auto put = [&](ui::Widget* widget, float width, float top, float height, float gap) {
+        widget->SetBounds({x, y + top, width, height});
+        x += width + gap;
+    };
+    put(card.frameLabel, std::ceil(card.frameLabel->Width()), 8, kTextHeight, 8);
+    put(card.frameField, kFrameFieldWidth, 3, kFieldHeight, 14);
+    put(card.timeLabel, std::ceil(card.timeLabel->Width()), 8, kTextHeight, 8);
+    put(card.timeField, kTimeFieldWidth, 3, kFieldHeight, 8);
+    put(card.unitLabel, std::ceil(card.unitLabel->Width()), 8, kTextHeight, 0);
 
-    // The step buttons, 2 apart, centred.
-    float widths[6], sum = 12;
-    for (int i = 0; i < 6; ++i) sum += widths[i] = std::ceil(card.steps[i]->Width(scale));
-    at = std::floor(x + (previewWidth_ - sum) / 2 + 0.5f) + 1;
-    y += kFieldHeight + 6;
-    for (int i = 0; i < 6; ++i) {
-        card.steps[i]->SetBounds({at, y, widths[i], kStepHeight});
-        at += widths[i] + 2;
-    }
+    // The step buttons end at the picture's edge, or start a row of their own.
+    x = stepsBelow_ ? area.x : area.Right() - 6 * kStepWidth;
+    if (stepsBelow_) y += kRowHeight;
+    for (ui::TextButton* step : card.steps) put(step, kStepWidth, 2, kStepHeight, 0);
 }
 
 // ---- choosing frames
@@ -219,14 +208,33 @@ void MainWindow::TimelineDragged(double fraction) {
 
 void MainWindow::StartPreviews() {
     StopPreviews();
-    if (!video_) return;
+    CreatePreviews();
+}
+
+SIZE MainWindow::PreviewPixels() const {
+    if (!video_) return {};
     const float scale = Scale();
     const RECT fit = media::FitInside(video_->width, video_->height, video_->rotation,
                                       (int)std::lround(previewWidth_ * scale), (int)std::lround(previewHeight_ * scale));
-    previews_ = std::make_unique<media::PreviewEngine>(video_, fit.right - fit.left, fit.bottom - fit.top,
+    return {fit.right - fit.left, fit.bottom - fit.top};
+}
+
+void MainWindow::CreatePreviews() {
+    if (!video_) return;
+    const SIZE pixels = PreviewPixels();
+    previews_ = std::make_unique<media::PreviewEngine>(video_, pixels.cx, pixels.cy,
                                                        [this](int side) { cards_[side].preview->FrameArrived(); });
     previews_->SetQuiet(encoding_ != nullptr);
     for (Card& card : cards_) card.preview->SetEngine(previews_.get());
+}
+
+// Pictures of the new size, after resizing. The old ones stay on screen until then.
+void MainWindow::RefitPreviews() {
+    refitTimer_ = 0;
+    if (!video_ || !previews_) return;
+    previews_.reset();              // first, so that there are never two caches
+    CreatePreviews();
+    for (int side = 0; side < 2; ++side) ShowPreview(side, frames_[side]);
 }
 
 void MainWindow::StopPreviews() {

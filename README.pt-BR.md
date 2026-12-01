@@ -47,7 +47,7 @@ saltos distantes levavam menos de 10 ms, contra cerca de 30 ms agora.
 
 - Windows 10 ou 11, 64 bits
 - Recomendado: uma GPU NVIDIA com driver atualizado. Sem ela, o vídeo é codificado na CPU, o que é
-  mais lento (o painel OUTPUT mostra qual está em uso)
+  mais lento (a seção OUTPUT mostra qual está em uso)
 - [ffmpeg](https://ffmpeg.org/download.html): `ffmpeg.exe` ao lado do aplicativo, no `PATH` ou em
   `C:\ffmpeg\bin`
 
@@ -108,8 +108,8 @@ Os tamanhos usam 1 MB = 1.000.000 bytes.
 
 ### Menu do botão direito
 
-Clique em **Add to right-click menu** na barra de título para adicionar duas entradas para arquivos
-`.mp4`, `.mkv` e `.mov`, apenas para o seu usuário:
+Clique em **Add to right-click menu** na parte de baixo da janela para adicionar duas entradas para
+arquivos `.mp4`, `.mkv` e `.mov`, apenas para o seu usuário:
 
 - **Open with Clip Fitter**: abre o vídeo no aplicativo.
 - **Compress with Clip Fitter**: grava uma cópia do vídeo inteiro ao lado do original usando o seu

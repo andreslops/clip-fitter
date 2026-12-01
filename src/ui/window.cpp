@@ -12,7 +12,7 @@ namespace ui {
 namespace {
 
 constexpr wchar_t kClassName[] = L"ClipFitterWindow";
-constexpr float kCornerRadius = 5;          // Windows 10 does not round windows by itself
+constexpr float kCornerRadius = 8;          // Windows 10 does not round windows by itself
 constexpr int kTooltipDelay = 400;
 constexpr float kTooltipMaxWidth = 560;
 const UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
@@ -51,12 +51,9 @@ MONITORINFO InfoOf(HWND window) {
 }
 
 ComPtr<IDWriteTextLayout> TooltipLayout(const std::wstring& text, float maxWidth) {
-    static ComPtr<IDWriteTextFormat> format;
-    if (!format)
-        Graphics().write->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-                                           DWRITE_FONT_STRETCH_NORMAL, 12, L"en-us", &format);
     ComPtr<IDWriteTextLayout> layout;
-    Graphics().write->CreateTextLayout(text.c_str(), (UINT32)text.size(), format.Get(), maxWidth, 1000, &layout);
+    Graphics().write->CreateTextLayout(text.c_str(), (UINT32)text.size(), Format({kSmallSize}), maxWidth, 1000, &layout);
+    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
     return layout;
 }
 
@@ -204,7 +201,9 @@ bool Window::Create(const WindowOptions& options, float width, float height, int
 
     DWORD style = WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_CLIPCHILDREN;
     if (!options.owner) style |= WS_MINIMIZEBOX;
-    if (options.resizeBorder > 0) style |= WS_MAXIMIZEBOX;
+    // A pop-up window maximizes over the taskbar; one that can be resized is an ordinary window
+    // with a caption instead (never drawn: WM_NCCALCSIZE leaves it no room).
+    if (options.resizeBorder > 0) style = (style & ~WS_POPUP) | WS_CAPTION | WS_MAXIMIZEBOX;
     // No redirection surface: everything on screen comes from the composition layers.
     HWND hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, kClassName, options.title.c_str(), style, left, top,
                                 pixelWidth_, pixelHeight_, options.owner, nullptr, GetModuleHandleW(nullptr), this);
@@ -443,15 +442,16 @@ void Window::PaintAll(Painter& painter, const Rect& dirty) {
     PaintOverlay(painter);
 
     if (!tooltipText_.empty() && Overlap(tooltipRect_, dirty)) {
-        painter.Fill(tooltipRect_, palette::White);
-        painter.Border(tooltipRect_, Rgb(0x767676));
-        ComPtr<IDWriteTextLayout> layout = TooltipLayout(tooltipText_, kTooltipMaxWidth);
-        context->DrawTextLayout(D2D1::Point2F(tooltipRect_.x + 6, tooltipRect_.y + 3), layout.Get(),
-                                painter.Brush(Rgb(0x575757)));
+        painter.FillRounded(tooltipRect_, 6, palette::Black);
+        painter.Border(tooltipRect_, Rgb(0xffffff, 0.24f), 1, 6);
+        // The same width the box was measured with, so that the text wraps the same way.
+        ComPtr<IDWriteTextLayout> layout = TooltipLayout(tooltipText_, std::min(kTooltipMaxWidth, width_ - 24));
+        context->DrawTextLayout(D2D1::Point2F(tooltipRect_.x + 8, tooltipRect_.y + 5), layout.Get(),
+                                painter.Brush(palette::Text));
     }
 
     if (DrawFrameLine())
-        painter.Border({0, 0, width_, height_}, palette::Frame, 1, rounded ? kCornerRadius - 0.5f : 0);
+        painter.Border({0, 0, width_, height_}, palette::Edge, 1, rounded ? kCornerRadius - 0.5f : 0);
     if (corners) context->PopLayer();
 }
 
@@ -492,7 +492,7 @@ Rect Window::TooltipRect(const std::wstring& text, float x, float y) const {
     ComPtr<IDWriteTextLayout> layout = TooltipLayout(text, std::min(kTooltipMaxWidth, width_ - 24));
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);
-    Rect box{x, y + 20, std::ceil(metrics.width) + 12, std::ceil(metrics.height) + 6};
+    Rect box{x, y + 20, std::ceil(metrics.width) + 16, std::ceil(metrics.height) + 10};
     box.x = std::max(4.f, std::min(box.x, width_ - box.w - 4));
     if (box.Bottom() > height_ - 4) box.y = y - box.h - 6;
     box.x = std::floor(box.x);

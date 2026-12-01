@@ -46,7 +46,6 @@ add_executable(ClipFitter WIN32
   src/ui/window.cpp
   src/ui/widgets.cpp
   src/ui/text_field.cpp
-  src/ui/night_sky.cpp
   src/res/app.rc)
 if(SELFTEST)
   target_sources(ClipFitter PRIVATE src/app/selftest.cpp)

@@ -9,18 +9,23 @@
 #include "app/file_dialogs.h"
 #include "app/player_window.h"
 #include "core/shell_menu.h"
-#include "ui/night_sky.h"
+#include "media/preview_engine.h"
 
 namespace app {
 namespace {
 
-// Fixed heights and gaps of the layout, in DIPs.
-constexpr float kTitleBar = 34;                 // plus the 1 px frame above it
-constexpr float kStageTop = 1 + kTitleBar;      // where the sky starts
-constexpr float kBigTitle = 50, kInfoHeight = 32, kActionHeight = 51, kGap = 12, kCardGap = 12;
-constexpr float kFieldHeight = 26, kButtonHeight = 20, kTimelineBlock = 16 + 4 + 25, kOutputBlock = 26 + 8 + 26;
-constexpr float kLine = 16;
-constexpr int kIconResource = 1;
+// The layout, in DIPs: a header, the START and END columns side by side, the trim bar, the
+// AUDIO and OUTPUT columns, and a status line. The columns share the width; the previews take
+// the height that is left, up to 16:9.
+constexpr float kMargin = 40, kColumnGap = 32;
+constexpr float kDefaultWidth = 1072, kDefaultHeight = 780;
+constexpr float kMinWidth = 1000, kMinHeight = 692;
+constexpr float kRowUnderPreview = 456;         // the narrowest that fits the fields and step buttons
+constexpr float kMinPreviewHeight = 150;
+constexpr float kHeaderBottom = 78, kInfoTop = 82, kCardsTop = 122;
+constexpr float kHeightButPreview = 510;        // the window's height without its previews
+constexpr float kTextHeight = 18;
+constexpr int kResizeBorder = 6;
 
 float ScaleAt(const RECT& area) {
     const POINT centre{(area.left + area.right) / 2, (area.top + area.bottom) / 2};
@@ -53,22 +58,25 @@ MainWindow::~MainWindow() {
 bool MainWindow::Open() {
     const RECT area = ui::WorkAreaOf(nullptr);
     const float scale = ScaleAt(area);
-    MeasurePanels(area, scale);
-    const D2D1_SIZE_F size = WindowSize();
-    const int width = (int)std::lround(size.width * scale);
-    const int left = area.left + std::max(0, (int)(area.right - area.left) - width) / 2;
+    // No larger than the screen.
+    const float screenWidth = (area.right - area.left) / scale, screenHeight = (area.bottom - area.top) / scale;
+    const float width = std::min(kDefaultWidth, screenWidth), height = std::min(kDefaultHeight, screenHeight);
+    const int left = area.left + std::max(0, (int)(area.right - area.left) - (int)std::lround(width * scale)) / 2;
 
     ui::WindowOptions options;
     options.title = L"Clip Fitter";
-    options.captionHeight = kTitleBar;
-    if (!Create(options, size.width, size.height, left, area.top)) return false;
+    options.captionHeight = kHeaderBottom;      // the app's name moves the window too
+    options.resizeBorder = kResizeBorder;
+    options.minWidth = std::min(kMinWidth, screenWidth);
+    options.minHeight = std::min(kMinHeight, screenHeight);
+    if (!Create(options, width, height, left, area.top)) return false;
 
-    BuildTitleBar();
-    BuildInfo();
+    BuildHeader();
     BuildCards();
     BuildSelection();
     BuildAudio();
     BuildOutput();
+    BuildStatus();
     SetInfo();
     ShowMenuState();
     SetReady();
@@ -79,192 +87,131 @@ bool MainWindow::Open() {
     return true;
 }
 
-// Sizes the panels, leaving sky around them on wide screens, and smaller previews on small
-// screens so that the whole window stays visible.
-void MainWindow::MeasurePanels(const RECT& workArea, float scale) {
-    const float width = (workArea.right - workArea.left) / scale, height = (workArea.bottom - workArea.top) / scale;
-    const float zoom = std::clamp((height - 800) / 270, 0.6f, 1.f);
-    previewWidth_ = std::round(480 * zoom);
-    previewHeight_ = std::round(270 * zoom);
-    side_ = std::round(ui::AsciiBox::SideInset());
-    top_ = std::round(ui::AsciiBox::TopInset());
-    bottom_ = std::round(ui::AsciiBox::BottomInset());
-    cardWidth_ = previewWidth_ + 2 * side_;
-    contentWidth_ = 2 * cardWidth_ + kCardGap;
-    margin_ = std::floor(std::clamp((width - contentWidth_ - 40) / 2, 16.f, 200.f));
-}
-
 float MainWindow::ListHeight() const {
-    const int tracks = audio_.TrackCount();
-    return tracks == 0 ? kLine : std::min(tracks, kVisibleTracks) * 20.f;
+    const int tracks = std::clamp(audio_.TrackCount(), 1, kVisibleTracks);
+    return tracks * 36.f - 10;
 }
 
-D2D1_SIZE_F MainWindow::WindowSize() const {
-    const float card = top_ + previewHeight_ + 10 + kFieldHeight + 6 + kButtonHeight + bottom_;
-    const float height = kStageTop + 10 + kBigTitle + 8 + kInfoHeight + kGap + kActionHeight + kGap + card + kGap +
-                         (top_ + kTimelineBlock + bottom_) + kGap + (top_ + ListHeight() + 6 + 18 + bottom_) + kGap +
-                         (top_ + kOutputBlock + bottom_) + 14 + 1;
-    return {contentWidth_ + 2 * margin_ + 2, height};
-}
-
-void MainWindow::BuildTitleBar() {
-    icon_ = Add<ui::Image>(kIconResource);
-    titleText_ = Add<ui::Label>(L"CLIP FITTER", ui::palette::Heading, ui::Font{ui::kBodySize, true});
-    menuButton_ = Add<ui::TextButton>(L"ADD TO RIGHT-CLICK MENU");
-    menuButton_->onClick = [this] { AddToMenu(); };
-    menuButton_->tooltipWhenDisabled = true;
-    minimizeButton_ = Add<ui::CaptionButton>(L"_");
+void MainWindow::BuildHeader() {
+    minimizeButton_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Minimize);
     minimizeButton_->tooltip = L"Minimize";
     minimizeButton_->onClick = [this] { ShowWindow(Handle(), SW_MINIMIZE); };
-    closeButton_ = Add<ui::CaptionButton>(L"x", true);
+    // Layout() gives it the picture and name of what it would do now.
+    maximizeButton_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Maximize);
+    maximizeButton_->onClick = [this] { ShowWindow(Handle(), Maximized() ? SW_RESTORE : SW_MAXIMIZE); };
+    closeButton_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Close);
     closeButton_->tooltip = L"Close";
     closeButton_->onClick = [this] { Close(); };
-}
 
-void MainWindow::BuildInfo() {
-    infoText_ = Add<ui::Label>(L"", ui::palette::Label);
-    openButton_ = Add<ui::TextButton>(L"OPEN VIDEO", true);
+    titleText_ = Add<ui::Label>(L"Clip Fitter", ui::palette::Title, ui::Font{ui::kTitleSize, DWRITE_FONT_WEIGHT_LIGHT});
+    openButton_ = Add<ui::TextButton>(L"Open video");
     openButton_->onClick = [this] { OpenClicked(); };
-
-    statusText_ = Add<ui::Label>(L"> ready", ui::palette::Label);
-    progress_ = Add<ui::AsciiBar>();
-    playButton_ = Add<ui::TextButton>(L"PLAY PREVIEW", true);
+    playButton_ = Add<ui::TextButton>(L"Play preview");
     playButton_->tooltip = L"Render the real copy and play it, compression and audio changes included";
     playButton_->onClick = [this] { OpenPlayer(); };
-    cancelButton_ = Add<ui::TextButton>(L"CANCEL");
-    cancelButton_->onClick = [this] { CancelEncoding(); };
-    createButton_ = Add<ui::CallToActionButton>(L"CREATE COPY");
+    createButton_ = Add<ui::TextButton>(L"Create copy", ui::TextButton::Style::Main);
     createButton_->onClick = [this] { CreateCopy(); };
+
+    infoText_ = Add<ui::Label>(L"", ui::palette::Dim);
+}
+
+void MainWindow::BuildStatus() {
+    statusText_ = Add<ui::Label>(L"ready", ui::palette::Faint, ui::Font{ui::kSmallSize});
+    progress_ = Add<ui::ProgressBar>();
+    cancelButton_ = Add<ui::TextButton>(L"Cancel");
+    cancelButton_->onClick = [this] { CancelEncoding(); };
+    menuButton_ = Add<ui::TextButton>(L"Add to right-click menu", ui::TextButton::Style::Small);
+    menuButton_->onClick = [this] { AddToMenu(); };
+    menuButton_->tooltipWhenDisabled = true;
 }
 
 void MainWindow::Layout() {
-    const float width = Width(), scale = Scale();
-
-    // ---- title bar
-    icon_->SetBounds({11, 9, 18, 18});
-    titleText_->SetBounds({39, 10, std::ceil(titleText_->Width(scale)), kLine});
-    closeButton_->SetBounds({width - 1 - ui::CaptionButton::kWidth, 1, ui::CaptionButton::kWidth, kTitleBar - 1});
-    minimizeButton_->SetBounds({width - 1 - 2 * ui::CaptionButton::kWidth, 1, ui::CaptionButton::kWidth, kTitleBar - 1});
-    const float menu = std::ceil(menuButton_->Width(scale));
-    menuButton_->SetBounds({width - 1 - 2 * ui::CaptionButton::kWidth - 8 - menu, 7, menu, kButtonHeight});
-
-    // ---- the panels, top to bottom
-    const float left = 1 + margin_;
-    float y = kStageTop + 10;
-    titleArea_ = {left + 2, y + 4, contentWidth_ - 2, 46};
-    y += kBigTitle + 8;
-
-    const ui::Rect info{left, y, contentWidth_, kInfoHeight};
-    const float open = std::ceil(openButton_->Width(scale));
-    openButton_->SetBounds({info.Right() - 6 - open, y + 6, open, kButtonHeight});
-    infoText_->SetBounds({left + 12, y + 8, openButton_->Bounds().x - left - 12, kLine});
-    y += kInfoHeight + kGap;
-
-    const ui::Rect action{left, y, contentWidth_, kActionHeight};
-    headerTop_ = y;
-    const float create = std::ceil(createButton_->Width(scale));
-    createButton_->SetBounds({action.Right() - 8 - create, y + 8, create, 35});
-    const float cancel = std::ceil(cancelButton_->Width(scale));
-    cancelButton_->SetBounds({createButton_->Bounds().x - 10 - cancel, y + 8, cancel, 35});
-    const float play = std::ceil(playButton_->Width(scale));
-    playButton_->SetBounds({cancelButton_->Bounds().x - 10 - play, y + 8, play, 35});
-    const float status = playButton_->Bounds().x - 16 - (left + 12);
-    statusText_->SetBounds({left + 12, y + 8, status, kLine});
-    progress_->SetBounds({left + 12, y + 8 + kLine + 3, status, kLine});
-    y += kActionHeight + kGap;
-
-    const float cardHeight = top_ + previewHeight_ + 10 + kFieldHeight + 6 + kButtonHeight + bottom_;
-    const ui::Rect start{left, y, cardWidth_, cardHeight};
-    const ui::Rect end{left + cardWidth_ + kCardGap, y, cardWidth_, cardHeight};
-    LayOutCard(0, start);
-    LayOutCard(1, end);
-    y += cardHeight + kGap;
-
-    const ui::Rect trim{left, y, contentWidth_, top_ + kTimelineBlock + bottom_};
-    trimBox_->SetBounds(trim);
-    selectionText_->SetBounds({left + side_, y + top_, contentWidth_ - 2 * side_, kLine});
-    timeline_->SetBounds({left + side_, y + top_ + kLine + 4, contentWidth_ - 2 * side_, ui::Timeline::kHeight});
-    y += trim.h + kGap;
-
-    const ui::Rect audio{left, y, contentWidth_, top_ + ListHeight() + 6 + 18 + bottom_};
-    LayOutAudio(audio);
-    y += audio.h + kGap;
-
-    const ui::Rect output{left, y, contentWidth_, top_ + kOutputBlock + bottom_};
-    LayOutOutput(output);
-
-    // ---- the sky behind them, painted again only when something moved
-    glass_ = {info, action, start, end, trim, audio, output};
-    const std::wstring key = core::Format(L"%.1fx%.1f@%.3f|%.1f|%.1f", width, Height(), scale, margin_, audio.h);
-    if (key == skyKey_) return;
-    skyKey_ = key;
-    ui::SkyLayout sky;
-    sky.width = width - 2;
-    sky.height = Height() - kStageTop - 1;
-    sky.scale = scale;
-    sky.margin = margin_;
-    sky.header = headerTop_ - kStageTop;
-    for (ui::Rect panel : glass_) {
-        panel.x -= 1;
-        panel.y -= kStageTop;
-        sky.panels.push_back(panel);
-    }
-    sky.title = {titleArea_.x - 1, titleArea_.y - kStageTop, titleArea_.w, titleArea_.h};
-    sky_ = ui::PaintSky(sky);
-    Invalidate();
-}
-
-void MainWindow::PaintBackground(ui::Painter& painter) {
     const float width = Width();
-    painter.Fill({0, 0, width, Height()}, ui::palette::Panel);
-    if (sky_) {
-        const float scale = painter.Scale();
-        const D2D1_SIZE_U size = sky_->GetPixelSize();
-        const D2D1_RECT_F to{1, kStageTop, 1 + size.width / scale, kStageTop + size.height / scale};
-        painter.PushClip({1, kStageTop, width - 2, Height() - kStageTop - 1});
-        painter.Context()->DrawBitmap(sky_.Get(), to, 1, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
-        painter.PopClip();
-    }
-    painter.Fill({1, 1, width - 2, kTitleBar - 1}, ui::palette::TitleBar);
-    painter.Fill({1, kTitleBar, width - 2, 1}, ui::palette::Frame);
+    previewWidth_ = std::floor((width - 2 * kMargin - kColumnGap) / 2);
+    stepsBelow_ = previewWidth_ < kRowUnderPreview;
+    const float room = Height() - kHeightButPreview - (stepsBelow_ ? 32 : 0);
+    previewHeight_ = std::floor(std::max(kMinPreviewHeight, std::min(room, previewWidth_ * 9 / 16)));
+
+    // ---- title bar and header
+    const float caption = ui::CaptionButton::kWidth;
+    closeButton_->SetBounds({width - 1 - caption, 1, caption, 33});
+    maximizeButton_->SetBounds({width - 1 - 2 * caption, 1, caption, 33});
+    maximizeButton_->SetKind(Maximized() ? ui::CaptionButton::Kind::Restore : ui::CaptionButton::Kind::Maximize);
+    maximizeButton_->tooltip = Maximized() ? L"Restore" : L"Maximize";
+    minimizeButton_->SetBounds({width - 1 - 3 * caption, 1, caption, 33});
+
+    const float create = createButton_->Width();
+    createButton_->SetBounds({width - kMargin - create, 39, create, createButton_->Height()});
+    const float play = playButton_->Width();
+    playButton_->SetBounds({createButton_->Bounds().x - 20 - play, 41, play, playButton_->Height()});
+    const float open = openButton_->Width();
+    openButton_->SetBounds({playButton_->Bounds().x - 20 - open, 41, open, openButton_->Height()});
+    titleText_->SetBounds({kMargin, 36, std::ceil(titleText_->Width()), 40});
+    infoText_->SetBounds({kMargin, kInfoTop, width - 2 * kMargin, kTextHeight});
+
+    // ---- START and END
+    const float cardsHeight = 26 + previewHeight_ + 10 + 34 + (stepsBelow_ ? 32 : 0);
+    LayOutCard(0, {kMargin, kCardsTop, previewWidth_, cardsHeight});
+    LayOutCard(1, {kMargin + previewWidth_ + kColumnGap, kCardsTop, previewWidth_, cardsHeight});
+
+    // ---- trim
+    const float trim = kCardsTop + cardsHeight + 24;
+    const float content = 2 * previewWidth_ + kColumnGap;
+    trimTitle_->SetBounds({kMargin, trim, std::ceil(trimTitle_->Width()), kTextHeight});
+    selectionText_->SetBounds({kMargin + content / 2, trim, content / 2, kTextHeight});
+    timeline_->SetBounds({kMargin, trim + 26, content, ui::Timeline::kHeight});
+
+    // ---- audio and output
+    const float bottom = trim + 70;
+    LayOutAudio({kMargin, bottom, previewWidth_, 172});
+    LayOutOutput({kMargin + previewWidth_ + kColumnGap, bottom, previewWidth_, 172});
+
+    LayOutStatus();
+
+    // The pictures on screen are stretched to fit meanwhile; decoding at the new size waits
+    // until the resizing settles.
+    Cancel(refitTimer_);
+    const SIZE pixels = PreviewPixels();
+    if (previews_ && (previews_->Width() != pixels.cx || previews_->Height() != pixels.cy))
+        refitTimer_ = After(150, [this] { RefitPreviews(); });
 }
 
-void MainWindow::ScaleChanged() {
-    MeasurePanels(ui::WorkAreaOf(Handle()), Scale());
-    skyKey_.clear();
-    // Windows resizes the window next; give it the exact size afterwards.
-    core::PostToUi([this, alive = std::weak_ptr<bool>(alive_)] {
-        auto still = alive.lock();
-        if (!still || !*still || !Alive()) return;
-        const D2D1_SIZE_F size = WindowSize();
-        Resize(size.width, size.height);
-        Layout();
-        if (video_) {
-            StartPreviews();
-            Refresh(0);
-            Refresh(1);
-        }
-    });
+// The line along the bottom; while encoding it also holds the progress and Cancel.
+void MainWindow::LayOutStatus() {
+    const float top = Height() - 45;
+    const float menu = menuButton_->Width();
+    menuButton_->SetBounds({Width() - kMargin + 4 - menu, top + 7, menu, 30});
+    float right = menuButton_->Bounds().x - 16;
+    const bool encoding = encoding_ != nullptr;
+    progress_->SetVisible(encoding);
+    cancelButton_->SetVisible(encoding);
+    if (encoding) {
+        const float cancel = cancelButton_->Width();
+        cancelButton_->SetBounds({right - cancel, top + 7, cancel, 30});
+        progress_->SetBounds({cancelButton_->Bounds().x - 16 - 260, top + 13, 260, kTextHeight});
+        right = progress_->Bounds().x - 16;
+    }
+    statusText_->SetBounds({kMargin, top + 14, std::max(0.f, right - kMargin), kTextHeight});
 }
+
+void MainWindow::PaintBackground(ui::Painter& painter) { painter.Fill({0, 0, Width(), Height()}, ui::palette::Black); }
 
 // ---- the right-click menu button
 
 void MainWindow::ShowMenuState() {
     const bool added = core::shell_menu::IsAdded();
     menuButton_->SetEnabled(!added);
-    menuButton_->SetLabel(added ? L"IN RIGHT-CLICK MENU" : L"ADD TO RIGHT-CLICK MENU");
+    menuButton_->SetLabel(added ? L"In right-click menu" : L"Add to right-click menu");
     menuButton_->tooltip =
         added ? L"\"Open\" and \"Compress with Clip Fitter\" are already in the right-click menu of .mp4, .mkv and .mov files"
               : L"Adds \"Open\" and \"Compress with Clip Fitter\" to the right-click menu of .mp4, .mkv and .mov files (this user only)";
-    const ui::Rect before = menuButton_->Bounds();
-    const float width = std::ceil(menuButton_->Width(Scale()));
-    menuButton_->SetBounds({before.Right() - width, before.y, width, before.h});
+    LayOutStatus();
 }
 
 void MainWindow::AddToMenu() {
     HideTooltip();
     if (core::shell_menu::Add())
-        Say(L"added Clip Fitter's entries to the right-click menu of video files", ui::palette::Start);
+        Say(L"added Clip Fitter's entries to the right-click menu of video files", ui::palette::Bright);
     else
         ShowError(Handle(), L"Clip Fitter", L"The right-click menu entry could not be added.\n\n" + SystemMessage(GetLastError()));
     ShowMenuState();
@@ -274,18 +221,16 @@ void MainWindow::AddToMenu() {
 
 void MainWindow::SetInfo() {
     if (!video_) {
-        infoText_->SetSpans({{L"> no video loaded.", ui::palette::Label}});
+        infoText_->SetSpans({{L"no video loaded", ui::palette::Dim}});
         return;
     }
-    const std::wstring details = core::Format(L"   %dx%d@%lsfps | %.3fs %.1f MB", video_->width, video_->height,
-                                              core::Trimmed(video_->fps, 2).c_str(), video_->duration,
-                                              video_->size / (double)core::kMB);
-    infoText_->SetSpans({{L"> ", ui::palette::Label},
-                         {core::FileName(video_->path), ui::palette::Text, true},
-                         {details, ui::palette::Label}});
+    const std::wstring details =
+        core::Format(L"    %dx%d @ %ls fps · %.3f s · %.1f MB", video_->width, video_->height,
+                     core::Trimmed(video_->fps, 2).c_str(), video_->duration, video_->size / (double)core::kMB);
+    infoText_->SetSpans({{core::FileName(video_->path), ui::palette::Text}, {details, ui::palette::Dim}});
 }
 
-void MainWindow::Say(const std::wstring& text, const ui::Color& colour) { statusText_->Set(L"> " + text, colour); }
+void MainWindow::Say(const std::wstring& text, const ui::Color& colour) { statusText_->Set(text, colour); }
 
 // Enables what can be used right now.
 void MainWindow::SetReady() {
@@ -304,6 +249,7 @@ void MainWindow::SetReady() {
     sizeField_->SetEnabled(!busy);
     pathField_->SetEnabled(ready);
     SetAudioReady(ready);
+    LayOutStatus();
 }
 
 // ---- opening
@@ -314,7 +260,7 @@ void MainWindow::OpenClicked() {
 
 void MainWindow::FileDropped(const std::wstring& path) {
     if (Busy()) {
-        Say(L"busy: drop the video again when this finishes", ui::palette::Warn);
+        Say(L"busy: drop the video again when this finishes", ui::palette::Bright);
         return;
     }
     SetForegroundWindow(Handle());
@@ -346,7 +292,7 @@ void MainWindow::Load(const std::wstring& path) {
                 return;
             }
             SetReady();
-            Say(L"could not open that file", ui::palette::End);
+            Say(L"could not open that file", ui::palette::Bright);
             ShowError(Handle(), L"Could not open video", core::Tail(error, 900));
         });
     });
@@ -367,11 +313,8 @@ void MainWindow::ShowVideo(core::VideoPtr video) {
     pathField_->SetText(DefaultOutput());
     Refresh(0);
     Refresh(1);
-    // The audio panel grows with the number of tracks.
-    const D2D1_SIZE_F size = WindowSize();
-    Resize(size.width, size.height);
-    Layout();
-    if (video_->hdr) Say(L"HDR source: the H.264 copy may look washed out", ui::palette::Warn);
+    Layout();                   // the new track rows
+    if (video_->hdr) Say(L"HDR source: the H.264 copy may look washed out", ui::palette::Bright);
     else Say(L"ready");
 }
 

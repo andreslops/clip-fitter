@@ -1,6 +1,5 @@
 #pragma once
 #include <functional>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -8,7 +7,7 @@
 #include "ui/view.h"
 #include "ui/window.h"
 
-// The app's controls, drawn in its ASCII style.
+// The app's controls: flat, in black and greys. Hovering brightens them.
 namespace ui {
 
 // A line of text. Not clickable: the mouse goes through it.
@@ -22,9 +21,10 @@ public:
     const std::wstring& Text() const { return text_; }
     const Color& TextColor() const { return color_; }
     void Paint(Painter& painter) override;
-    // The size the text needs.
-    float Width(float scale) const;
-    float Height() const;
+    // The width the text needs.
+    float Width() const;
+
+    bool alignRight = false;        // against the right edge of its bounds
 
 private:
     std::wstring text_;
@@ -42,37 +42,25 @@ public:
     void MouseUp(const MouseEvent& event) override;
 };
 
-// [ LABEL ]. Hovering inverts the colours.
 class TextButton : public Clickable {
 public:
-    TextButton(std::wstring label, bool primary = false);
+    enum class Style {
+        Link,       // just the words
+        Small,      // smaller, lighter words
+        Main,       // the one that matters most: outlined
+    };
+    explicit TextButton(std::wstring label, Style style = Style::Link);
     void SetLabel(const std::wstring& label);
     const std::wstring& Label() const { return label_; }
-    // The width and height it needs (its padding included).
-    float Width(float scale) const;
+    // The width it needs (its padding included) and its height.
+    float Width() const;
     float Height() const;
     void Paint(Painter& painter) override;
 
 private:
+    Font TextFont() const;
     std::wstring label_;
-    Font font_;
-    Color color_;
-};
-
-// The one button that matters most (CREATE COPY): a solid, glowing block of moonlight.
-class CallToActionButton : public Clickable {
-public:
-    explicit CallToActionButton(std::wstring label);
-    float Width(float scale) const;
-    float Height() const;
-    Rect PaintBounds() const override;
-    void ScaleChanged() override { glow_.Reset(); }
-    void Paint(Painter& painter) override;
-
-private:
-    std::wstring label_;
-    ComPtr<ID2D1Bitmap1> glow_;
-    float glowWidth_ = 0, glowHeight_ = 0, glowScale_ = 0;
+    Style style_;
 };
 
 // The preview player's controls. Icons are drawn on a 16 x 16 grid.
@@ -80,9 +68,9 @@ enum class Icon { Play, Pause, Start, BackFrame, NextFrame, Fullscreen, ExitFull
 
 class IconButton : public Clickable {
 public:
-    IconButton(Icon icon, Color color = palette::Text) : icon_(icon), color_(color) {}
+    IconButton(Icon icon, Color color = palette::Dim) : icon_(icon), color_(color) {}
     void SetIcon(Icon icon);
-    static constexpr float kWidth = 32, kHeight = 24;
+    static constexpr float kWidth = 34, kHeight = 30;
     void Paint(Painter& painter) override;
 
 private:
@@ -90,46 +78,59 @@ private:
     Color color_;
 };
 
-// The title bar buttons: _ [] x
+// The title bar buttons.
 class CaptionButton : public Clickable {
 public:
-    CaptionButton(std::wstring label, bool close = false);
+    enum class Kind { Minimize, Maximize, Restore, Fullscreen, Close };
+    explicit CaptionButton(Kind kind);
+    void SetKind(Kind kind);
     static constexpr float kWidth = 46;
     void Paint(Painter& painter) override;
 
 private:
-    std::wstring label_;
-    bool close_;
+    Kind kind_;
 };
 
-// [x] check box
+// A tick box with a label.
 class CheckBox : public Clickable {
 public:
     explicit CheckBox(std::wstring label);
     std::function<void(bool)> onToggle;
     bool Checked() const { return checked_; }
     void SetChecked(bool checked);
-    float Width(float scale) const;
-    static float Height() { return 18; }
+    virtual float Width() const;
     void Paint(Painter& painter) override;
 
-private:
+protected:
+    // The label, `indent` from the left.
+    void PaintLabel(Painter& painter, float indent);
     std::wstring label_;
+
+private:
     bool checked_ = false;
 };
 
-// A volume slider drawn as [=====|.........] 100%, from 0 to 300 % in steps of 5.
-// Click or drag to set it; double-click to go back to 100 %.
-class AsciiSlider : public Widget {
+// A check box drawn as an on/off switch.
+class Toggle : public CheckBox {
 public:
-    AsciiSlider() { cursor = Cursor::Hand; }
+    explicit Toggle(std::wstring label) : CheckBox(std::move(label)) {}
+    float Width() const override;
+    void Paint(Painter& painter) override;
+};
+
+// A volume slider with its percentage, from 0 to 300 % in steps of 5.
+// Click or drag to set it; double-click to go back to 100 %.
+class Slider : public Widget {
+public:
+    explicit Slider(float trackWidth) : track_(trackWidth) { cursor = Cursor::Hand; }
     std::function<void(double)> onChange;       // the user changed it (1 = 100 %)
     int Percent() const { return percent_; }
     void SetPercent(int percent);
     // The user moves the volume up or down by this many percent.
     void Nudge(int change) { SetFromUser(percent_ + change); }
-    static float Width();
-    static float Height();
+    float Width() const;                        // the track and the percentage
+    void SetTrack(float width) { track_ = width; }
+    static constexpr float kHeight = 18;
     void Paint(Painter& painter) override;
     void MouseDown(const MouseEvent& event) override;
     void MouseDrag(const MouseEvent& event) override;
@@ -137,14 +138,15 @@ public:
 private:
     void SetFromUser(int value);
     void SetFromPointer(const MouseEvent& event);
+    float track_;
     int percent_ = 100;
     bool dragging_ = false;
 };
 
-// [######.........] that fills its width, with a percentage: encoding progress.
-class AsciiBar : public Widget {
+// A thin line that fills up, with a percentage: encoding progress.
+class ProgressBar : public Widget {
 public:
-    AsciiBar() { hittable = false; }
+    ProgressBar() { hittable = false; }
     void SetValue(double value);        // 0 to 1
     double Value() const { return value_; }
     void Paint(Painter& painter) override;
@@ -153,8 +155,8 @@ private:
     double value_ = 0;
 };
 
-// The trim bar, drawn like the player's seek bar: the selection is filled in, with a handle at
-// each end. Press near one and drag to move it.
+// The trim bar: the selection is filled in, with a handle at each end. Press near one and drag
+// to move it.
 class Timeline : public Widget {
 public:
     Timeline();
@@ -165,7 +167,7 @@ public:
     // the handles sit outside the selection: they stay apart however short it is.
     float XOf(double fraction) const;
     double FractionAt(float x) const;
-    static constexpr float kHeight = 25;
+    static constexpr float kHeight = 16;
     void Paint(Painter& painter) override;
     void MouseDown(const MouseEvent& event) override;
     void MouseDrag(const MouseEvent& event) override;
@@ -175,7 +177,7 @@ private:
     bool hasVideo_ = false;
 };
 
-// The preview player's seek bar: a rounded track with a round handle, clicked or dragged.
+// The preview player's seek bar: a track with a round handle, clicked or dragged.
 class ScrubBar : public Widget {
 public:
     ScrubBar() { cursor = Cursor::Hand; }
@@ -195,46 +197,13 @@ private:
     bool dragging_ = false;
 };
 
-// A panel framed with + - | characters, with a title:
-//   +--[ TITLE  hint ]---------------+
-//   |  content                       |
-//   +--------------------------------+
-class AsciiBox : public Widget {
-public:
-    AsciiBox(std::wstring title, Color titleColor = palette::Heading);
-    void SetHint(const std::wstring& hint);
-    const std::wstring& Hint() const { return hint_; }
-    void Paint(Painter& painter) override;
-
-    // Space between the frame and the content.
-    static float TopInset();
-    static float SideInset();
-    static float BottomInset();
-
-private:
-    std::wstring title_, hint_;
-    Color titleColor_;
-};
-
-// A picture, such as the app's icon.
-class Image : public Widget {
-public:
-    explicit Image(int iconResource);
-    void ScaleChanged() override { bitmap_.Reset(); }
-    void Paint(Painter& painter) override;
-
-private:
-    int resource_;
-    ComPtr<ID2D1Bitmap1> bitmap_;
-};
-
 // A thin scroll bar.
 class ScrollBar : public Widget {
 public:
     std::function<void(float)> onScroll;        // the new offset
     // `content` and `view` heights, and how far the content is scrolled.
     void Set(float content, float view, float offset);
-    static constexpr float kWidth = 10;
+    static constexpr float kWidth = 12;
     void Paint(Painter& painter) override;
     void MouseDown(const MouseEvent& event) override;
     void MouseDrag(const MouseEvent& event) override;

@@ -82,7 +82,7 @@ int NumberOnScreen(const RECT& picture) {
     int number = 0;
     for (int bit = 0; bit < 12; ++bit) {
         const int x = (170 + bit * 140) * capture.width / 1920;
-        const int y = 170 * capture.height / 1080;
+        const int y = 205 * capture.height / 1080;        // below the caption drawn over small pictures
         if ((capture.pixels[(size_t)y * capture.width + x] >> 16 & 0xff) > 80) number |= 1 << bit;
     }
     return number;
@@ -139,6 +139,7 @@ public:
             if (Start()) {
                 Previews();
                 ArrowKeys();
+                Resizing();
                 SizeLimitMemory();
                 RightClickMenu();
                 Encoding();
@@ -236,7 +237,7 @@ private:
         const double firstShown = Time([] {}, [&] { return window_.cards_[0].preview->Shown() == 0; });
         Log(core::Format(L"first frame on screen %.0f ms later", firstShown));
         Until([&] { return window_.encoderChecked_; }, 15);
-        Log(L"output panel hint: " + window_.outputBox_->Hint());
+        Log(L"encoder shown: " + window_.encoder_->Text());
         return true;
     }
 
@@ -356,6 +357,53 @@ private:
         Pick(0);
         Wait(0.6);
         Shot(window_, L"shot_main.png");
+    }
+
+    // Both previews show their frame, and nothing is wider than the window.
+    void CheckSize(const wchar_t* what) {
+        Wait(1.0);
+        const int first = PreviewNumber(0), last = PreviewNumber(1);
+        const ui::Rect box = window_.cards_[0].preview->Bounds();
+        Check(first == window_.frames_[0] && last == window_.frames_[1] &&
+                  window_.createButton_->Bounds().Right() <= window_.Width(),
+              core::Format(L"%ls: %.0f x %.0f, previews %.0f x %.0f showing %d and %d (expect %d, %d)", what,
+                           window_.Width(), window_.Height(), box.w, box.h, first, last, window_.frames_[0],
+                           window_.frames_[1]));
+    }
+
+    void Resizing() {
+        Log(L"--- resizing");
+        const D2D1_SIZE_F before{window_.Width(), window_.Height()};
+        window_.Resize(600, 400);           // smaller than allowed
+        CheckSize(L"smallest");
+        Shot(window_, L"shot_smallest.png");
+        window_.Resize(1600, 900);
+        CheckSize(L"large");
+        Shot(window_, L"shot_large.png");
+
+        // Maximized and restored with the title bar button, without being activated.
+        const LONG_PTR style = GetWindowLongPtrW(window_.Handle(), GWL_EXSTYLE);
+        SetWindowLongPtrW(window_.Handle(), GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
+        window_.maximizeButton_->onClick();
+        Check(window_.Maximized() && window_.maximizeButton_->tooltip == L"Restore", L"the maximize button maximizes");
+        CheckSize(L"maximized");
+        MONITORINFO monitor{sizeof monitor};
+        GetMonitorInfoW(MonitorFromWindow(window_.Handle(), MONITOR_DEFAULTTONEAREST), &monitor);
+        RECT client;
+        GetClientRect(window_.Handle(), &client);
+        MapWindowPoints(window_.Handle(), nullptr, reinterpret_cast<POINT*>(&client), 2);
+        Check(EqualRect(&client, &monitor.rcWork),
+              core::Format(L"maximized fills the work area: %ld,%ld to %ld,%ld (expect %ld,%ld to %ld,%ld)", client.left,
+                           client.top, client.right, client.bottom, monitor.rcWork.left, monitor.rcWork.top,
+                           monitor.rcWork.right, monitor.rcWork.bottom));
+        Shot(window_, L"shot_maximized.png");
+        window_.maximizeButton_->onClick();
+        Check(!window_.Maximized() && window_.maximizeButton_->tooltip == L"Maximize" && window_.Width() == 1600 &&
+                  window_.Height() == 900,
+              core::Format(L"and restores: %.0f x %.0f (expect 1600 x 900)", window_.Width(), window_.Height()));
+        SetWindowLongPtrW(window_.Handle(), GWL_EXSTYLE, style);
+        window_.Resize(before.width, before.height);
+        CheckSize(L"back to the first size");
     }
 
     void TypeSize(const wchar_t* text) {

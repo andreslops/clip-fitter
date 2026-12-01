@@ -16,6 +16,9 @@ namespace media {
 namespace {
 
 constexpr long long kCacheBytes = 160'000'000;      // graphics memory for exact pictures
+// A large window's pictures may take up to twice that, to still hold enough of them to step
+// through without waiting.
+constexpr long long kEnoughPictures = 150, kLargeCacheBytes = 2 * kCacheBytes;
 constexpr long long kStandInBytes = 40'000'000;     // and for the keyframe stand-ins
 constexpr int kMostAhead = 90;                      // frames to decode ahead of and behind a preview
 
@@ -30,7 +33,8 @@ PreviewEngine::PreviewEngine(core::VideoPtr video, int width, int height, std::f
     : video_(std::move(video)), width_(std::max(1, width)), height_(std::max(1, height)), ready_(std::move(ready)) {
     place_ = {0, 0, width_, height_};
     const long long bytes = 4LL * width_ * height_;
-    capacity_ = (int)std::clamp<long long>(kCacheBytes / bytes, 40, 600);
+    const long long fits = std::max(kCacheBytes / bytes, std::min(kEnoughPictures, kLargeCacheBytes / bytes));
+    capacity_ = (int)std::clamp<long long>(fits, 40, 600);
     reach_ = std::min(kMostAhead, capacity_ / 5);       // two previews, ahead and behind, plus room
     threads_[0] = std::thread([this] { Serve(0); });
     threads_[1] = std::thread([this] { Serve(1); });

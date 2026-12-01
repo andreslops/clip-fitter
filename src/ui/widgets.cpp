@@ -1,49 +1,36 @@
 #include "ui/widgets.h"
 
-#include <commctrl.h>
-
 #include <algorithm>
 #include <cmath>
 #include <map>
 
 #include "core/util.h"
-#include "ui/night_sky.h"
 
 namespace ui {
 namespace {
 
-constexpr float kButtonPadding = 2;
-constexpr float kLine = 16;                     // height of a line of body or field text
-constexpr float kGlowRadius = 18;
-constexpr float kHandleRadius = 7;
-constexpr float kTrackHeight = 6;
-constexpr int kSliderCells = 30, kSliderTop = 300;
+constexpr float kLinkPadding = 4;
+constexpr float kMainPadding = 20;
+constexpr float kHandleRadius = 6;
+constexpr float kValueGap = 10, kValueWidth = 44;       // a percentage beside a bar
+constexpr float kBoxSize = 16, kSwitchWidth = 42, kSwitchHeight = 24, kLabelGap = 10;
+constexpr int kSliderTop = 300;
 
-const Font kBody{kBodySize, false, Spacing::Display};
-const Font kFrame{kBodySize, false, Spacing::Natural};
-const Font kFrameBold{kBodySize, true, Spacing::Natural};
-const Font kTitle{kHeadingSize, true, Spacing::Natural};
-const Font kHintFont{kSmallSize, false, Spacing::Natural};
+const Font kBody{};
+const Font kName{kNameSize};
 
-Color Faded(Color color, float opacity) {
-    color.a *= opacity;
-    return color;
+// Where to put a line of text so that it is centred between `top` and `top + height`.
+float Centred(const Font& font, float top, float height) { return std::floor(top + (height - LineHeight(font)) / 2); }
+
+// The 2 px line sliders and bars are drawn as.
+void Track(Painter& painter, const Color& color, float from, float to, float middle) {
+    painter.FillRounded({from, middle - 1, std::max(0.f, to - from), 2}, 1, color);
 }
 
-// Draws text one piece after another, as the ASCII controls are put together.
-struct Pen {
-    Painter& painter;
-    float x, y;
-    void Put(const std::wstring& text, const Font& font, const Color& color) {
-        if (text.empty()) return;
-        painter.Text(text, font, x, y, color);
-        x += TextWidth(text, font, painter.Scale());
-    }
-};
-
-// A stretch of a slider's track, with rounded ends.
-void Track(Painter& painter, const Color& color, float from, float to, float middle) {
-    painter.FillRounded({from, middle - kTrackHeight / 2, std::max(0.f, to - from), kTrackHeight}, kTrackHeight / 2, color);
+// A percentage, right-aligned so that it ends at `right`.
+void PaintPercent(Painter& painter, int percent, float right, float top, float height, const Color& color) {
+    const std::wstring text = core::Format(L"%d%%", percent);
+    painter.Text(text, kBody, right - TextWidth(text, kBody), Centred(kBody, top, height), color);
 }
 
 ID2D1PathGeometry* Geometry(Icon icon) {
@@ -83,31 +70,6 @@ ID2D1PathGeometry* Geometry(Icon icon) {
     return geometry.Get();
 }
 
-ComPtr<ID2D1Bitmap1> LoadIconBitmap(ID2D1DeviceContext* context, int resource, int size) {
-    HICON icon = nullptr;
-    if (FAILED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(resource), size, size, &icon))) return nullptr;
-    ICONINFO info{};
-    GetIconInfo(icon, &info);
-    std::vector<uint32_t> pixels((size_t)size * size);
-    BITMAPINFO header{};
-    header.bmiHeader = {sizeof(BITMAPINFOHEADER), size, -size, 1, 32, BI_RGB};
-    HDC screen = GetDC(nullptr);
-    GetDIBits(screen, info.hbmColor, 0, size, pixels.data(), &header, DIB_RGB_COLORS);
-    ReleaseDC(nullptr, screen);
-    DeleteObject(info.hbmColor);
-    DeleteObject(info.hbmMask);
-    DestroyIcon(icon);
-    for (uint32_t& p : pixels) {        // premultiply
-        uint32_t a = p >> 24, r = p >> 16 & 0xff, g = p >> 8 & 0xff, b = p & 0xff;
-        p = a << 24 | (r * a / 255) << 16 | (g * a / 255) << 8 | (b * a / 255);
-    }
-    ComPtr<ID2D1Bitmap1> bitmap;
-    auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                              D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-    context->CreateBitmap(D2D1::SizeU(size, size), pixels.data(), size * 4, &properties, &bitmap);
-    return bitmap;
-}
-
 }  // namespace
 
 // ---- Label
@@ -129,16 +91,15 @@ void Label::SetSpans(std::vector<Span> spans) {
     Invalidate();
 }
 
-float Label::Width(float scale) const { return TextWidth(text_, font_, scale); }
-
-float Label::Height() const { return std::floor(CellOf(font_).height + 0.5f); }
+float Label::Width() const { return TextWidth(text_, font_); }
 
 void Label::Paint(Painter& painter) {
     const Rect& r = Bounds();
+    const float x = alignRight ? r.x + std::max(0.f, std::floor(r.w - Width())) : r.x;
     if (spans_.empty())
-        painter.TextTrimmed(text_, font_, r.x, r.y, r.w, color_);
+        painter.TextTrimmed(text_, font_, x, r.y, r.Right() - x, color_);
     else
-        painter.Spans(spans_, font_, r.x, r.y, r.w);
+        painter.Spans(spans_, font_, x, r.y, r.Right() - x);
 }
 
 // ---- buttons
@@ -150,69 +111,40 @@ void Clickable::MouseUp(const MouseEvent& event) {
     click();
 }
 
-TextButton::TextButton(std::wstring label, bool primary)
-    : label_(L"[ " + label + L" ]"),
-      font_{primary ? kFieldSize : kBodySize, primary, Spacing::Display},
-      color_(primary ? palette::Heading : palette::Text) {}
+TextButton::TextButton(std::wstring label, Style style) : label_(std::move(label)), style_(style) {}
 
 void TextButton::SetLabel(const std::wstring& label) {
-    Invalidate();
-    label_ = L"[ " + label + L" ]";
+    label_ = label;
     Invalidate();
 }
 
-float TextButton::Width(float scale) const { return TextWidth(label_, font_, scale) + 2 * kButtonPadding; }
+Font TextButton::TextFont() const {
+    if (style_ == Style::Small) return {kSmallSize};
+    return {kBodySize, DWRITE_FONT_WEIGHT_SEMI_BOLD};
+}
 
-float TextButton::Height() const { return kLine + 2 * kButtonPadding; }
+float TextButton::Width() const {
+    const float padding = style_ == Style::Main ? kMainPadding : kLinkPadding;
+    return std::ceil(TextWidth(label_, TextFont())) + 2 * padding;
+}
+
+float TextButton::Height() const { return style_ == Style::Main ? 34.f : 30.f; }
 
 void TextButton::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    Color text = Enabled() ? color_ : palette::Disabled;
-    if (Hovered()) {
-        painter.FillRounded(r, 2, Faded(color_, Pressed() ? 0.8f : 1.f));
-        text = palette::Panel;
+    const Font font = TextFont();
+    const bool hovered = Hovered();
+    Color text = !Enabled() ? palette::Disabled : hovered ? palette::Bright : palette::Dim;
+    if (style_ == Style::Main) {
+        if (Enabled()) {
+            painter.FillRounded(r, 8, hovered ? Rgb(Pressed() ? 0x1c1c1c : 0x242424) : palette::Raised);
+            text = palette::Bright;
+        }
+        painter.Border(r, !Enabled() ? palette::Line : hovered ? palette::Dim : palette::Outline, 1, 8);
+    } else if (hovered && Pressed()) {
+        text = palette::Text;
     }
-    painter.Text(label_, font_, r.x + kButtonPadding, r.y + kButtonPadding, text);
-}
-
-CallToActionButton::CallToActionButton(std::wstring label) : label_(std::move(label)) {}
-
-float CallToActionButton::Width(float scale) const {
-    return TextWidth(label_, {kHeadingSize, true, Spacing::Display}, scale) + 42;     // padding 20, border 1
-}
-
-float CallToActionButton::Height() const { return 35; }
-
-Rect CallToActionButton::PaintBounds() const { return Bounds().Inflated(kGlowRadius); }
-
-void CallToActionButton::Paint(Painter& painter) {
-    const Rect& r = Bounds();
-    const Font font{kHeadingSize, true, Spacing::Display};
-    float textWidth = TextWidth(label_, font, painter.Scale());
-    float textX = std::floor(r.x + (r.w - textWidth) / 2), textY = r.y + 8;
-    if (!Enabled()) {       // nothing to create yet: only an outline, no glow
-        painter.Border(r, palette::Disabled, 1, 4);
-        painter.Text(label_, font, textX, textY, palette::Disabled);
-        return;
-    }
-    float opacity = Pressed() && Hovered() ? 0.8f : 1.f;
-    float scale = painter.Scale();
-    if (!glow_ || glowWidth_ != r.w || glowHeight_ != r.h || glowScale_ != scale) {
-        glowWidth_ = r.w;
-        glowHeight_ = r.h;
-        glowScale_ = scale;
-        D2D1_SIZE_U size = D2D1::SizeU((UINT32)std::ceil((r.w + 2 * kGlowRadius) * scale),
-                                       (UINT32)std::ceil((r.h + 2 * kGlowRadius) * scale));
-        glow_ = RenderBlurred(size, D2D1::Matrix3x2F::Scale(scale, scale), kGlowRadius * scale, false, [&](Painter& p) {
-            p.FillRounded({kGlowRadius, kGlowRadius, r.w, r.h}, 4, palette::Heading);
-        });
-    }
-    if (glow_) {
-        Rect to{r.x - kGlowRadius, r.y - kGlowRadius, glow_->GetPixelSize().width / scale, glow_->GetPixelSize().height / scale};
-        painter.Context()->DrawBitmap(glow_.Get(), to, 0.75f * opacity, D2D1_INTERPOLATION_MODE_LINEAR);
-    }
-    painter.FillRounded(r, 4, Faded(Hovered() ? Rgb(0xfffbe9) : palette::Heading, opacity));
-    painter.Text(label_, font, textX, textY, palette::Panel);
+    painter.Text(label_, font, std::floor(r.x + (r.w - TextWidth(label_, font)) / 2), Centred(font, r.y, r.h), text);
 }
 
 void IconButton::SetIcon(Icon icon) {
@@ -223,35 +155,57 @@ void IconButton::SetIcon(Icon icon) {
 
 void IconButton::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    Color fill = color_;
-    if (Hovered()) {
-        painter.FillRounded(r, 2, Faded(color_, Pressed() ? 0.8f : 1.f));
-        fill = palette::Panel;
-    }
+    const Color fill = !Enabled() ? palette::Disabled : Hovered() ? palette::Bright : color_;
     ID2D1DeviceContext* context = painter.Context();
     D2D1_MATRIX_3X2_F before;
     context->GetTransform(&before);
-    context->SetTransform(D2D1::Matrix3x2F::Translation(r.x + 8, r.y + 4) * before);
+    context->SetTransform(D2D1::Matrix3x2F::Translation(r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2) * before);
     context->FillGeometry(Geometry(icon_), painter.Brush(fill));
     context->SetTransform(before);
 }
 
-CaptionButton::CaptionButton(std::wstring label, bool close) : label_(std::move(label)), close_(close) {
-    cursor = Cursor::Arrow;
+CaptionButton::CaptionButton(Kind kind) : kind_(kind) { cursor = Cursor::Arrow; }
+
+void CaptionButton::SetKind(Kind kind) {
+    if (kind == kind_) return;
+    kind_ = kind;
+    Invalidate();
 }
 
 void CaptionButton::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    Color text = palette::Label;
-    if (Hovered()) {
-        painter.Fill(r, close_ ? Rgb(0xd0404f) : Rgb(0xffffff, 0x26 / 255.f));
-        text = close_ ? palette::White : palette::Text;
+    const bool hovered = Hovered();
+    const float x = std::floor(r.x + r.w / 2), y = std::floor(r.y + r.h / 2), s = 5;
+    auto line = [&](float x1, float y1, float x2, float y2) {
+        // Closing gets a soft red halo.
+        if (hovered && kind_ == Kind::Close) painter.Line(x1, y1, x2, y2, Rgb(0xff7373, 0.2f), 5);
+        painter.Line(x1, y1, x2, y2, hovered ? palette::Bright : palette::Dim);
+    };
+    auto box = [&](float left, float top, float right, float bottom) {
+        line(left, top + 0.5f, right, top + 0.5f);
+        line(left, bottom - 0.5f, right, bottom - 0.5f);
+        line(left + 0.5f, top, left + 0.5f, bottom);
+        line(right - 0.5f, top, right - 0.5f, bottom);
+    };
+    switch (kind_) {
+        case Kind::Minimize: line(x - s, y + 0.5f, x + s, y + 0.5f); break;
+        case Kind::Close:
+            line(x - s, y - s, x + s, y + s);
+            line(x - s, y + s, x + s, y - s);
+            break;
+        case Kind::Maximize:
+        case Kind::Fullscreen: box(x - s, y - s, x + s, y + s); break;
+        case Kind::Restore:
+            box(x - s, y - s + 2, x + s - 2, y + s);                    // the window in front
+            line(x - s + 2, y - s + 0.5f, x + s, y - s + 0.5f);         // what shows of the one behind
+            line(x + s - 0.5f, y - s, x + s - 0.5f, y + s - 2);
+            line(x - s + 2.5f, y - s, x - s + 2.5f, y - s + 2);
+            line(x + s - 2, y + s - 2.5f, x + s, y + s - 2.5f);
+            break;
     }
-    float width = TextWidth(label_, kBody, painter.Scale());
-    painter.Text(label_, kBody, std::floor(r.x + (r.w - width) / 2), std::floor(r.y + (r.h - kLine) / 2), text);
 }
 
-// ---- CheckBox
+// ---- CheckBox and Toggle
 
 CheckBox::CheckBox(std::wstring label) : label_(std::move(label)) {
     onClick = [this] {
@@ -266,94 +220,100 @@ void CheckBox::SetChecked(bool checked) {
     Invalidate();
 }
 
-float CheckBox::Width(float scale) const { return TextWidth(L"[x]  " + label_, kBody, scale); }
+float CheckBox::Width() const { return kBoxSize + kLabelGap + std::ceil(TextWidth(label_, kName)); }
+
+void CheckBox::PaintLabel(Painter& painter, float indent) {
+    const Rect& r = Bounds();
+    const Color text = !Enabled() ? palette::Disabled : Hovered() ? palette::Bright : checked_ ? palette::Text : palette::Dim;
+    painter.TextTrimmed(label_, kName, r.x + indent, Centred(kName, r.y, r.h), r.w - indent, text);
+}
 
 void CheckBox::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    Color mark = !Enabled() ? palette::Disabled : checked_ ? palette::Start : palette::Label;
-    Color text = !Enabled() ? palette::Disabled : checked_ ? palette::Text : palette::Label;
-    std::wstring box = checked_ ? L"[x] " : L"[ ] ";
-    std::wstring all = box + L" " + label_;
-    float y = r.y + 1;
-    painter.PushClip(r);
-    painter.Text(box, kBody, r.x, y, mark);
-    painter.Text(L" " + label_, kBody, r.x + TextWidth(box, kBody, painter.Scale()), y, text);
-    if (Hovered())
-        painter.Fill({r.x, y + std::floor(CellOf(kBody).baseline) + 2, std::min(r.w, TextWidth(all, kBody, painter.Scale())), 1}, text);
-    painter.PopClip();
+    const Rect box{r.x, std::floor(r.y + (r.h - kBoxSize) / 2), kBoxSize, kBoxSize};
+    if (Checked()) {
+        painter.FillRounded(box, 4, Enabled() ? palette::Fill : palette::Disabled);
+        painter.Line(box.x + 4, box.y + 8.5f, box.x + 7, box.y + 11.5f, palette::Black, 1.6f);
+        painter.Line(box.x + 7, box.y + 11.5f, box.x + 12, box.y + 4.5f, palette::Black, 1.6f);
+    } else {
+        painter.Border(box, !Enabled() ? palette::Line : Hovered() ? palette::Dim : palette::Disabled, 1, 4);
+    }
+    PaintLabel(painter, kBoxSize + kLabelGap);
 }
 
-// ---- AsciiSlider
+float Toggle::Width() const { return kSwitchWidth + kLabelGap + std::ceil(TextWidth(label_, {kNameSize})); }
 
-float AsciiSlider::Width() { return std::ceil(CellOf(kFrame).width * (kSliderCells + 8)); }
+void Toggle::Paint(Painter& painter) {
+    const Rect& r = Bounds();
+    const Rect track{r.x, std::floor(r.y + (r.h - kSwitchHeight) / 2), kSwitchWidth, kSwitchHeight};
+    if (Checked()) painter.FillRounded(track, kSwitchHeight / 2, Enabled() ? palette::Fill : palette::Disabled);
+    else painter.Border(track, Enabled() ? palette::Disabled : palette::Line, 1, kSwitchHeight / 2);
+    const Color knob = Checked() ? palette::Black : Enabled() ? palette::Fill : palette::Disabled;
+    painter.Ellipse(track.x + (Checked() ? 30.f : 12.f), track.y + kSwitchHeight / 2, 8, knob);
+    PaintLabel(painter, kSwitchWidth + kLabelGap);
+}
 
-float AsciiSlider::Height() { return std::floor(CellOf(kFrame).height + 0.5f); }
+// ---- Slider
 
-void AsciiSlider::SetPercent(int percent) {
+float Slider::Width() const { return track_ + kValueGap + kValueWidth; }
+
+void Slider::SetPercent(int percent) {
     percent = std::clamp(percent, 0, kSliderTop);
     if (percent == percent_) return;
     percent_ = percent;
     Invalidate();
 }
 
-void AsciiSlider::Paint(Painter& painter) {
+void Slider::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    int position = (int)std::lround(percent_ / (double)kSliderTop * kSliderCells);
-    bool on = Enabled();
-    auto colour = [on](const Color& c) { return on ? c : palette::Disabled; };
-    Pen pen{painter, r.x, r.y};
-    pen.Put(L"[", kFrame, colour(palette::Label));
-    pen.Put(std::wstring(position, L'='), kFrame, colour(palette::Text));
-    pen.Put(L"|", kFrameBold, colour(palette::Accent));
-    pen.Put(std::wstring(kSliderCells - position, L'.'), kFrame, colour(palette::Frame));
-    pen.Put(L"] ", kFrame, colour(palette::Label));
-    pen.Put(core::Format(L"%3d%%", percent_), kFrameBold, colour(palette::Text));
+    const bool on = Enabled();
+    const float middle = std::floor(r.y + r.h / 2);
+    const float from = r.x + kHandleRadius, to = r.x + track_ - kHandleRadius;
+    const float handle = from + (to - from) * percent_ / kSliderTop;
+    Track(painter, palette::Track, from, to, middle);
+    Track(painter, on ? palette::Fill : palette::Disabled, from, handle, middle);
+    painter.Ellipse(handle, middle, kHandleRadius, on ? palette::Bright : palette::Disabled);
+    PaintPercent(painter, percent_, r.x + Width(), r.y, r.h, on ? palette::Dim : palette::Disabled);
 }
 
-void AsciiSlider::SetFromUser(int value) {
+void Slider::SetFromUser(int value) {
     value = std::clamp(value, 0, kSliderTop);
     if (!Enabled() || value == percent_) return;
     SetPercent(value);
     if (onChange) onChange(value / 100.0);
 }
 
-void AsciiSlider::SetFromPointer(const MouseEvent& event) {
-    float cell = CellOf(kFrame).width;
-    double fraction = (event.x - Bounds().x - cell * 1.5) / (cell * kSliderCells);
+void Slider::SetFromPointer(const MouseEvent& event) {
+    const double fraction = (event.x - Bounds().x - kHandleRadius) / (track_ - 2 * kHandleRadius);
     SetFromUser((int)std::lround(fraction * kSliderTop / 5) * 5);
 }
 
-void AsciiSlider::MouseDown(const MouseEvent& event) {
-    dragging_ = event.clicks != 2;
-    if (dragging_)
-        SetFromPointer(event);
-    else
-        SetFromUser(100);
+void Slider::MouseDown(const MouseEvent& event) {
+    // A press on the percentage does nothing.
+    dragging_ = event.clicks != 2 && event.x < Bounds().x + track_ + kValueGap / 2;
+    if (dragging_) SetFromPointer(event);
+    else if (event.clicks == 2) SetFromUser(100);
 }
 
-void AsciiSlider::MouseDrag(const MouseEvent& event) {
+void Slider::MouseDrag(const MouseEvent& event) {
     if (dragging_) SetFromPointer(event);
 }
 
-// ---- AsciiBar
+// ---- ProgressBar
 
-void AsciiBar::SetValue(double value) {
+void ProgressBar::SetValue(double value) {
     value = std::clamp(value, 0.0, 1.0);
     if (value == value_) return;
     value_ = value;
     Invalidate();
 }
 
-void AsciiBar::Paint(Painter& painter) {
+void ProgressBar::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    int cells = std::max(10, (int)(r.w / CellOf(kFrame).width) - 2 - 5);
-    int done = (int)std::lround(value_ * cells);
-    Pen pen{painter, r.x, r.y};
-    pen.Put(L"[", kFrame, palette::Label);
-    pen.Put(std::wstring(done, L'#'), kFrame, Enabled() ? palette::Accent : palette::Disabled);
-    pen.Put(std::wstring(cells - done, L'.'), kFrame, palette::Frame);
-    pen.Put(L"]", kFrame, palette::Label);
-    pen.Put(core::Format(L" %3.0f%%", value_ * 100), kFrame, palette::Text);
+    const float middle = std::floor(r.y + r.h / 2), right = r.Right() - kValueWidth - kValueGap;
+    Track(painter, palette::Track, r.x, right, middle);
+    Track(painter, palette::Fill, r.x, r.x + (right - r.x) * (float)value_, middle);
+    PaintPercent(painter, (int)std::lround(value_ * 100), r.Right(), r.y, r.h, palette::Dim);
 }
 
 // ---- Timeline
@@ -386,13 +346,13 @@ double Timeline::FractionAt(float x) const { return std::clamp((double)(x - XOf(
 
 void Timeline::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    float middle = r.y + r.h / 2;
-    Track(painter, palette::Frame, r.x, r.Right(), middle);
+    const float middle = r.y + r.h / 2;
+    Track(painter, palette::Track, r.x, r.Right(), middle);
     if (!hasVideo_) return;
-    float left = XOf(first_) - kHandleRadius, right = XOf(last_) + kHandleRadius;   // the handles' centres
-    Track(painter, palette::Accent, left, right, middle);
-    painter.Ellipse(left, middle, kHandleRadius, palette::Start);
-    painter.Ellipse(right, middle, kHandleRadius, palette::End);
+    const float left = XOf(first_) - kHandleRadius, right = XOf(last_) + kHandleRadius;   // the handles' centres
+    Track(painter, palette::Fill, left, right, middle);
+    painter.Ellipse(left, middle, kHandleRadius, palette::Bright);
+    painter.Ellipse(right, middle, kHandleRadius, palette::Bright);
 }
 
 void Timeline::MouseDown(const MouseEvent& event) {
@@ -419,11 +379,11 @@ double ScrubBar::FractionAt(float x) const {
 
 void ScrubBar::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    float middle = r.y + kHeight / 2;
-    float handle = r.x + kHandleRadius + (float)value_ * std::max(1.f, r.w - 2 * kHandleRadius);
-    Track(painter, palette::Frame, r.x, r.Right(), middle);
-    Track(painter, palette::Accent, r.x, handle, middle);
-    painter.Ellipse(handle, middle, kHandleRadius, palette::Accent);
+    const float middle = r.y + kHeight / 2;
+    const float handle = r.x + kHandleRadius + (float)value_ * std::max(1.f, r.w - 2 * kHandleRadius);
+    Track(painter, palette::Track, r.x, r.Right(), middle);
+    Track(painter, palette::Fill, r.x, handle, middle);
+    painter.Ellipse(handle, middle, kHandleRadius, palette::Bright);
 }
 
 void ScrubBar::MouseDown(const MouseEvent& event) {
@@ -441,63 +401,6 @@ void ScrubBar::MouseUp(const MouseEvent& event) {
     if (onScrub) onScrub(FractionAt(event.x), true);
 }
 
-// ---- AsciiBox
-
-AsciiBox::AsciiBox(std::wstring title, Color titleColor) : title_(std::move(title)), titleColor_(titleColor) { hittable = false; }
-
-void AsciiBox::SetHint(const std::wstring& hint) {
-    if (hint == hint_) return;
-    hint_ = hint;
-    Invalidate();
-}
-
-static float TopHeight() { return CellOf(kTitle).height + 2; }
-float AsciiBox::TopInset() { return TopHeight() + 2; }
-float AsciiBox::SideInset() { return CellOf(kFrame).width * 2; }
-float AsciiBox::BottomInset() { return CellOf(kFrame).height * 0.9f; }
-
-void AsciiBox::Paint(Painter& painter) {
-    const Rect& r = Bounds();
-    const Cell& cell = CellOf(kFrame);
-    float scale = painter.Scale();
-    // Everything on the top line is centred on the same horizontal line.
-    float middle = r.y + TopHeight() / 2;
-    float x = r.x;
-    auto put = [&](const std::wstring& text, const Font& font, const Color& color) {
-        painter.Text(text, font, x, middle - CellOf(font).height / 2, color);
-        x += TextWidth(text, font, scale);
-    };
-    auto dashes = [&](float from, float to) { return std::wstring(std::max(0, (int)((to - from) / cell.width)), L'-'); };
-
-    put(L"+--[ ", kFrame, palette::Frame);
-    put(title_, kTitle, titleColor_);
-    if (!hint_.empty()) put(L"  " + hint_, kHintFont, palette::Hint);
-    put(L" ]", kFrame, palette::Frame);
-    put(dashes(x - r.x, r.w - cell.width), kFrame, palette::Frame);
-    x = r.Right() - cell.width;
-    put(L"+", kFrame, palette::Frame);
-
-    // Sides, one | per text line, down to the bottom line.
-    float bottom = r.h - cell.height;
-    for (float y = TopHeight(); y < bottom - cell.height * 0.3f; y += cell.height) {
-        painter.Text(L"|", kFrame, r.x, r.y + y, palette::Frame);
-        painter.Text(L"|", kFrame, r.Right() - cell.width, r.y + y, palette::Frame);
-    }
-    painter.Text(L"+", kFrame, r.x, r.y + bottom, palette::Frame);
-    painter.Text(dashes(cell.width, r.w - cell.width), kFrame, r.x + cell.width, r.y + bottom, palette::Frame);
-    painter.Text(L"+", kFrame, r.Right() - cell.width, r.y + bottom, palette::Frame);
-}
-
-// ---- Image
-
-Image::Image(int iconResource) : resource_(iconResource) { hittable = false; }
-
-void Image::Paint(Painter& painter) {
-    if (!bitmap_) bitmap_ = LoadIconBitmap(painter.Context(), resource_, (int)std::lround(Bounds().w * painter.Scale()) * 2);
-    if (bitmap_)
-        painter.Context()->DrawBitmap(bitmap_.Get(), Bounds(), 1, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
-}
-
 // ---- ScrollBar
 
 void ScrollBar::Set(float content, float view, float offset) {
@@ -512,12 +415,11 @@ Rect ScrollBar::Thumb() const {
     if (content_ <= view_) return {};
     float length = std::max(12.f, r.h * view_ / content_);
     float top = r.y + (r.h - length) * offset_ / (content_ - view_);
-    return {r.x + 2, std::floor(top), r.w - 4, std::floor(length)};
+    return {r.Right() - 6, std::floor(top), 6, std::floor(length)};
 }
 
 void ScrollBar::Paint(Painter& painter) {
-    painter.FillRounded(Bounds(), 3, Rgb(0x000000, 0x33 / 255.f));
-    painter.FillRounded(Thumb(), 3, palette::Frame);
+    painter.FillRounded(Thumb(), 3, Rgb(0xffffff, Hovered() || Pressed() ? 0.35f : 0.14f));
 }
 
 void ScrollBar::MouseDown(const MouseEvent& event) {

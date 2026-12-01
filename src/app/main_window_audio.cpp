@@ -1,4 +1,4 @@
-// The AUDIO panel: keep or remove tracks, their volumes, master volume and mixing.
+// The AUDIO column: keep or remove tracks, their volumes, master volume and mixing.
 #include <algorithm>
 #include <cmath>
 
@@ -7,22 +7,24 @@
 namespace app {
 namespace {
 
-constexpr float kLine = 16, kRow = 20, kToggleHeight = 18;
+constexpr float kTextHeight = 18, kRow = 36, kRowHeight = 26;
+constexpr float kTrackWidth = 150;                  // of a volume slider
+constexpr float kBesideTrack = 330;                 // what the rest of a column's bottom row needs
 
 }  // namespace
 
 void MainWindow::BuildAudio() {
-    audioBox_ = Add<ui::AsciiBox>(L"AUDIO");
-    noTracks_ = Add<ui::Label>(L"no video loaded", ui::palette::Label);
+    audioTitle_ = Add<ui::Label>(L"AUDIO", ui::palette::Dim, ui::Font{ui::kSmallSize, DWRITE_FONT_WEIGHT_SEMI_BOLD});
+    noTracks_ = Add<ui::Label>(L"no video loaded", ui::palette::Faint);
     trackBar_ = Add<ui::ScrollBar>();
     trackBar_->onScroll = [this](float offset) { ScrollTracks(offset); };
-    mixToggle_ = Add<ui::CheckBox>(L"mix audio tracks into one");
+    mixToggle_ = Add<ui::Toggle>(L"mix audio tracks into one");
     mixToggle_->onToggle = [this](bool mix) {
         audio_.mix = mix;
         UpdateEstimate();
     };
-    masterLabel_ = Add<ui::Label>(L"master", ui::palette::Label);
-    masterSlider_ = Add<ui::AsciiSlider>();
+    masterLabel_ = Add<ui::Label>(L"master", ui::palette::Dim);
+    masterSlider_ = Add<ui::Slider>(kTrackWidth);
     masterSlider_->onChange = [this](double value) {
         audio_.master = value;
         if (masterChanged) masterChanged();
@@ -51,7 +53,7 @@ void MainWindow::ShowTracks() {
         row.keep = Add<ui::CheckBox>(video_->audio[i].Describe(i + 1));
         row.keep->SetChecked(true);
         row.keep->onToggle = [this, i](bool keep) { SetKeep(i, keep); };
-        row.volume = Add<ui::AsciiSlider>();
+        row.volume = Add<ui::Slider>(kTrackWidth);
         row.volume->onChange = [this, i](double value) { audio_.volume[i] = value; };
         tracks_.push_back(row);
     }
@@ -63,37 +65,41 @@ void MainWindow::ShowTracks() {
 }
 
 void MainWindow::LayOutAudio(const ui::Rect& area) {
-    audioBox_->SetBounds(area);
-    const float x = area.x + side_, width = contentWidth_ - 2 * side_;
-    const float y = area.y + top_, height = ListHeight();
-    trackList_ = {x, y, width, height};
-    noTracks_->SetBounds({x, y, width, kLine});
+    audioTitle_->SetBounds({area.x, area.y, area.w, kTextHeight});
+    const float x = area.x, y = area.y + 28, height = ListHeight();
+    trackList_ = {x, y, area.w, height};
+    noTracks_->SetBounds({x, y + 4, area.w, kTextHeight});
 
     // Up to three rows show; with more of them the list scrolls.
     const bool scrolls = (int)tracks_.size() > kVisibleTracks;
-    const float right = x + width - (scrolls ? ui::ScrollBar::kWidth : 0);
-    const float slider = ui::AsciiSlider::Width();
+    const float right = area.Right() - (scrolls ? ui::ScrollBar::kWidth : 0);
+    const float track = std::clamp(area.w - kBesideTrack, 80.f, kTrackWidth);
+    masterSlider_->SetTrack(track);
+    for (TrackRow& row : tracks_) row.volume->SetTrack(track);
+    const float slider = masterSlider_->Width();
     for (size_t i = 0; i < tracks_.size(); ++i) {
         const float row = y + i * kRow - trackScroll_;
-        const float sliderLeft = right - 4 - slider;
+        const float sliderLeft = right - slider;
         tracks_[i].keep->SetClip(scrolls ? trackList_ : ui::Rect{});
-        tracks_[i].keep->SetBounds({x, row + 1, sliderLeft - x, kToggleHeight});
+        tracks_[i].keep->SetBounds({x, row, sliderLeft - x - 10, kRowHeight});
         tracks_[i].volume->SetClip(scrolls ? trackList_ : ui::Rect{});
-        tracks_[i].volume->SetBounds({sliderLeft, row + 2, slider, kLine});
+        tracks_[i].volume->SetBounds({sliderLeft, row + 4, slider, ui::Slider::kHeight});
     }
     trackBar_->SetVisible(scrolls);
-    trackBar_->SetBounds({x + width - ui::ScrollBar::kWidth, y, ui::ScrollBar::kWidth, height});
-    trackBar_->Set(tracks_.size() * kRow, height, trackScroll_);
+    trackBar_->SetBounds({area.Right() - ui::ScrollBar::kWidth, y, ui::ScrollBar::kWidth, height});
+    trackBar_->Set(tracks_.size() * kRow - 10, height, trackScroll_);
 
-    const float master = y + height + 6;
-    mixToggle_->SetBounds({x, master, std::ceil(mixToggle_->Width(Scale())), kToggleHeight});
-    masterSlider_->SetBounds({x + width - slider, master + 1, slider, kLine});
-    const float label = std::ceil(masterLabel_->Width(Scale()));
-    masterLabel_->SetBounds({masterSlider_->Bounds().x - 8 - label, master + 1, label, kLine});
+    const float master = y + height + 16;
+    masterSlider_->SetBounds({area.Right() - slider, master + 6, slider, ui::Slider::kHeight});
+    const float label = std::ceil(masterLabel_->Width());
+    masterLabel_->SetBounds({masterSlider_->Bounds().x - 10 - label, master + 6, label, kTextHeight});
+    // On narrow screens the switch's words are cut short rather than run into "master".
+    const float room = masterLabel_->Bounds().x - 10 - x;
+    mixToggle_->SetBounds({x, master, std::min(room, std::ceil(mixToggle_->Width())), 30});
 }
 
 void MainWindow::ScrollTracks(float offset) {
-    const float most = std::max(0.f, tracks_.size() * kRow - ListHeight());
+    const float most = std::max(0.f, tracks_.size() * kRow - 10 - ListHeight());
     offset = std::round(std::clamp(offset, 0.f, most));
     if (offset == trackScroll_) return;
     trackScroll_ = offset;

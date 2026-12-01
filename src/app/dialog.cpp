@@ -10,7 +10,8 @@
 namespace app {
 namespace {
 
-constexpr float kTitleHeight = 32;
+constexpr float kCaption = 52;                  // the strip with the title, which moves the box
+constexpr float kPadding = 24, kTextTop = 57, kButtonHeight = 34;
 constexpr float kMaxTextWidth = 620, kMaxTextHeight = 420, kMinTextWidth = 320;
 
 // The message: wrapped, scrolled if long, and selectable so that it can be copied.
@@ -19,12 +20,9 @@ public:
     explicit MessageText(const std::wstring& text) : text_(text) {
         cursor = ui::Cursor::IBeam;
         focusable = true;
-        ui::Gfx& gfx = ui::Graphics();
-        ui::ComPtr<IDWriteTextFormat> format;
-        gfx.write->CreateTextFormat(ui::FontFamily(), nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-                                    DWRITE_FONT_STRETCH_NORMAL, ui::kBodySize, L"en-us", &format);
-        format->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
-        gfx.write->CreateTextLayout(text_.c_str(), (UINT32)text_.size(), format.Get(), kMaxTextWidth, 100000, &layout_);
+        ui::Graphics().write->CreateTextLayout(text_.c_str(), (UINT32)text_.size(), ui::Format({ui::kBodySize}),
+                                               kMaxTextWidth, 100000, &layout_);
+        layout_->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
     }
 
     // The size it would like: as wide as the longest line, within limits.
@@ -52,13 +50,12 @@ public:
             UINT32 start = std::min(anchor_, caret_), length = std::max(anchor_, caret_) - start, count = 0;
             DWRITE_HIT_TEST_METRICS boxes[64];
             if (SUCCEEDED(layout_->HitTestTextRange(start, length, r.x + 2, r.y - scroll_, boxes, 64, &count))) {
-                ui::Color highlight = ui::palette::Accent;
-                highlight.a = 0.4f;
+                const ui::Color highlight = ui::Rgb(0xffffff, 0.2f);
                 for (UINT32 i = 0; i < count; ++i)
                     painter.Fill({boxes[i].left, boxes[i].top, boxes[i].width, boxes[i].height}, highlight);
             }
         }
-        painter.Context()->DrawTextLayout(D2D1::Point2F(r.x + 2, r.y - scroll_), layout_.Get(), painter.Brush(ui::palette::Text));
+        painter.Context()->DrawTextLayout(D2D1::Point2F(r.x + 2, r.y - scroll_), layout_.Get(), painter.Brush(ui::palette::Dim));
         painter.PopClip();
     }
 
@@ -94,21 +91,20 @@ private:
 
 class Dialog : public ui::Window {
 public:
-    bool Run(HWND owner, const std::wstring& title, const std::wstring& message, ui::Color accent, bool question) {
+    bool Run(HWND owner, const std::wstring& title, const std::wstring& message, bool question) {
         title_ = title;
-        for (wchar_t& c : title_) c = (wchar_t)towupper(c);
-        accent_ = accent;
 
         ui::WindowOptions options;
         options.title = title;
         options.owner = owner;
-        options.captionHeight = kTitleHeight;
+        options.captionHeight = kCaption;
 
         // Measure first, then open in the middle of the owner or of the screen.
         auto text = std::make_unique<MessageText>(message);
         D2D1_SIZE_F size = text->Measure();
-        float width = size.width + 36 + 2;
-        float height = 1 + kTitleHeight + 16 + size.height + 10 + 4 + 20 + 12 + 1;
+        const float titleWidth = std::ceil(ui::TextWidth(title_, kTitle));
+        float width = std::max(size.width, titleWidth) + 2 * kPadding;
+        float height = kTextTop + size.height + 20 + kButtonHeight + 19;
 
         RECT around;
         if (owner)
@@ -126,21 +122,21 @@ public:
 
         message_ = Add<MessageText>(message);
         message_->Measure();
-        message_->SetBounds({1 + 18, 1 + kTitleHeight + 16, size.width, size.height});
-        float buttonTop = height - 1 - 12 - 20;
-        float right = width - 1 - 12;
-        auto button = [&](const wchar_t* label, bool primary, bool result) {
-            auto* made = Add<ui::TextButton>(label, primary);
-            float w = made->Width(Scale());
-            made->SetBounds({right - w, buttonTop, w, made->Height()});
-            right -= w + 8;
+        message_->SetBounds({kPadding - 2, kTextTop, size.width, size.height});
+        float buttonTop = height - 19 - kButtonHeight;
+        float right = width - kPadding;
+        auto button = [&](const wchar_t* label, ui::TextButton::Style style, bool result) {
+            auto* made = Add<ui::TextButton>(label, style);
+            float w = std::max(made->Width(), 72.f);
+            made->SetBounds({right - w, buttonTop, w, kButtonHeight});
+            right -= w + 12;
             made->onClick = [this, result] { Answer(result); };
         };
         if (question) {
-            button(L"NO", false, false);
-            button(L"YES", true, true);
+            button(L"Yes", ui::TextButton::Style::Main, true);
+            button(L"No", ui::TextButton::Style::Link, false);
         } else {
-            button(L"OK", true, true);
+            button(L"OK", ui::TextButton::Style::Main, true);
         }
 
         BOOL disabled = FALSE;
@@ -159,10 +155,8 @@ public:
 
 protected:
     void PaintBackground(ui::Painter& painter) override {
-        painter.Fill({0, 0, Width(), Height()}, ui::palette::Panel);
-        painter.Fill({1, 1, Width() - 2, kTitleHeight}, ui::palette::TitleBar);
-        const ui::Font heading{ui::kHeadingSize, true, ui::Spacing::Display};
-        painter.Text(title_, heading, 15, 1 + std::floor((kTitleHeight - 19) / 2), accent_);
+        painter.Fill({0, 0, Width(), Height()}, ui::palette::Black);
+        painter.Text(title_, kTitle, kPadding, 20, ui::palette::Title);
     }
 
     bool KeyDown(const ui::KeyEvent& event) override {
@@ -181,8 +175,8 @@ private:
         Destroy();
     }
 
+    const ui::Font kTitle{ui::kHeadingSize, DWRITE_FONT_WEIGHT_SEMI_BOLD};
     std::wstring title_;
-    ui::Color accent_;
     MessageText* message_ = nullptr;
     bool answer_ = false;
 };
@@ -190,11 +184,11 @@ private:
 }  // namespace
 
 void ShowError(HWND owner, const std::wstring& title, const std::wstring& message) {
-    Dialog().Run(owner, title, message, ui::palette::End, false);
+    Dialog().Run(owner, title, message, false);
 }
 
 bool Ask(HWND owner, const std::wstring& title, const std::wstring& message) {
-    return Dialog().Run(owner, title, message, ui::palette::Heading, true);
+    return Dialog().Run(owner, title, message, true);
 }
 
 }  // namespace app

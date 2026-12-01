@@ -23,7 +23,7 @@ struct Step {
 };
 
 // The main window. Its code is split by topic:
-//   main_window.cpp             frame, layout and sky, opening videos
+//   main_window.cpp             title bar, header, layout, opening videos
 //   main_window_selection.cpp   start and end frames, previews, timeline, arrow keys
 //   main_window_audio.cpp       the audio track list
 //   main_window_output.cpp      size limit, file name, encoding, the preview player
@@ -56,14 +56,13 @@ protected:
     void FileDropped(const std::wstring& path) override;
     bool CanClose() override;
     void Destroyed() override;
-    void ScaleChanged() override;
 
 private:
     friend class SelfTest;
 
-    // The START or END panel.
+    // The START or END column.
     struct Card {
-        ui::AsciiBox* box = nullptr;
+        ui::Label* title = nullptr;
         PreviewView* preview = nullptr;
         ui::Label *frameLabel = nullptr, *timeLabel = nullptr, *unitLabel = nullptr;
         ui::TextField *frameField = nullptr, *timeField = nullptr;
@@ -73,7 +72,7 @@ private:
     };
     struct TrackRow {
         ui::CheckBox* keep = nullptr;
-        ui::AsciiSlider* volume = nullptr;
+        ui::Slider* volume = nullptr;
     };
     // The encode in progress. Destroying it cancels the encode and waits for it to stop.
     struct Encoding {
@@ -94,15 +93,14 @@ private:
     static constexpr int kVisibleTracks = 3;        // more than this scrolls
 
     // ---- frame and layout
-    void MeasurePanels(const RECT& workArea, float scale);
-    D2D1_SIZE_F WindowSize() const;
     float ListHeight() const;
-    void BuildTitleBar();
-    void BuildInfo();
+    void BuildHeader();
+    void BuildStatus();
+    void LayOutStatus();
     void ShowMenuState();
     void AddToMenu();
     void SetInfo();
-    void Say(const std::wstring& text, const ui::Color& colour = ui::palette::Label);
+    void Say(const std::wstring& text, const ui::Color& colour = ui::palette::Faint);
     void SetReady();
     void OpenClicked();
     void ShowVideo(core::VideoPtr video);
@@ -124,6 +122,9 @@ private:
     void TimelineDragged(double fraction);
     void StartPreviews();
     void StopPreviews();
+    void CreatePreviews();
+    SIZE PreviewPixels() const;             // the size the pictures are shown at
+    void RefitPreviews();
     void ShowPreview(int side, int frame);
 
     // ---- audio
@@ -160,14 +161,9 @@ private:
     std::thread loader_, checker_;
 
     // Layout, in DIPs.
-    float margin_ = 200, previewWidth_ = 427, previewHeight_ = 240;
-    float side_ = 16, top_ = 23, bottom_ = 14;          // space inside a framed panel
-    float cardWidth_ = 459, contentWidth_ = 930;
-    std::vector<ui::Rect> glass_;
-    ui::Rect titleArea_;
-    float headerTop_ = 147;
-    ui::ComPtr<ID2D1Bitmap1> sky_;
-    std::wstring skyKey_;
+    float previewWidth_ = 480, previewHeight_ = 270;
+    bool stepsBelow_ = false;       // the previews are too narrow for one row under them
+    unsigned refitTimer_ = 0;       // makes the previews at their new size once resizing settles
 
     // Selection.
     int frames_[2] = {0, 0};        // first and last frame, numbered from 0
@@ -188,26 +184,22 @@ private:
     std::unique_ptr<PlayerWindow> player_;
 
     // ---- widgets
-    ui::Image* icon_ = nullptr;
     ui::Label* titleText_ = nullptr;
     ui::TextButton* menuButton_ = nullptr;
-    ui::CaptionButton *minimizeButton_ = nullptr, *closeButton_ = nullptr;
+    ui::CaptionButton *minimizeButton_ = nullptr, *maximizeButton_ = nullptr, *closeButton_ = nullptr;
     ui::Label* infoText_ = nullptr;
     ui::TextButton* openButton_ = nullptr;
     ui::Label* statusText_ = nullptr;
-    ui::AsciiBar* progress_ = nullptr;
-    ui::TextButton *playButton_ = nullptr, *cancelButton_ = nullptr;
-    ui::CallToActionButton* createButton_ = nullptr;
+    ui::ProgressBar* progress_ = nullptr;
+    ui::TextButton *playButton_ = nullptr, *cancelButton_ = nullptr, *createButton_ = nullptr;
     Card cards_[2];
-    ui::AsciiBox* trimBox_ = nullptr;
-    ui::Label* selectionText_ = nullptr;
+    ui::Label *trimTitle_ = nullptr, *selectionText_ = nullptr;
     ui::Timeline* timeline_ = nullptr;
-    ui::AsciiBox* audioBox_ = nullptr;
-    ui::Label *noTracks_ = nullptr, *masterLabel_ = nullptr;
+    ui::Label *audioTitle_ = nullptr, *noTracks_ = nullptr, *masterLabel_ = nullptr;
     ui::ScrollBar* trackBar_ = nullptr;
-    ui::CheckBox* mixToggle_ = nullptr;
-    ui::AsciiSlider* masterSlider_ = nullptr;
-    ui::AsciiBox* outputBox_ = nullptr;
+    ui::Toggle* mixToggle_ = nullptr;
+    ui::Slider* masterSlider_ = nullptr;
+    ui::Label *outputTitle_ = nullptr, *encoder_ = nullptr;
     ui::Label *sizeLabel_ = nullptr, *mbLabel_ = nullptr, *estimate_ = nullptr, *saveLabel_ = nullptr;
     ui::TextField *sizeField_ = nullptr, *pathField_ = nullptr;
     ui::TextButton* browseButton_ = nullptr;

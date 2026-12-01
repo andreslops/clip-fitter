@@ -36,10 +36,10 @@ public:
         painter.Fill(Bounds(), ui::palette::Black);
         if (!picture_.Empty()) painter.Hole(picture_);
         if (message_.empty()) return;
-        const ui::Font font{ui::kHeadingSize, true};
-        const float width = ui::TextWidth(message_, font, painter.Scale());
-        painter.Text(message_, font, std::floor(Bounds().x + (Bounds().w - width) / 2), Bounds().y,
-                     ui::palette::Heading);
+        const ui::Font font{ui::kNameSize};
+        const float width = ui::TextWidth(message_, font);
+        painter.Text(message_, font, std::floor(Bounds().x + (Bounds().w - width) / 2), Bounds().y + 12,
+                     ui::palette::Text);
     }
     void MouseDown(const ui::MouseEvent& event) override {
         if (event.clicks == 2 && onDoubleClick) onDoubleClick();
@@ -62,17 +62,14 @@ public:
 
     void Paint(ui::Painter& painter) override {
         const ui::Rect& r = Bounds();
-        const ui::Color colour = ui::Rgb(0x0b1131, 0xee / 255.f);
         if (overVideo_) {
             // Replace what is there, the hole for the video included.
             painter.Context()->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
-            painter.Context()->Clear(colour);
+            painter.Context()->Clear(ui::Rgb(0x000000, 0.85f));
             painter.Context()->PopAxisAlignedClip();
         } else {
             painter.Fill(r, ui::palette::Black);
-            painter.Fill(r, colour);
         }
-        painter.Fill({r.x, r.y, r.w, 1}, ui::palette::Frame);
     }
 
 private:
@@ -81,16 +78,17 @@ private:
 
 namespace {
 
-constexpr float kTitleBar = 32;                 // plus the 1 px frame above it
-constexpr float kControls = 83;
-constexpr float kLine = 16;
+constexpr float kTitleBar = 33;                 // plus the 1 px frame above it
+constexpr float kControls = 64;
+constexpr float kTextHeight = 18;
+constexpr float kVolumeTrack = 150;
 constexpr float kMinWidth = 700, kMinHeight = 380;
+constexpr double kDefaultWidth = 920;           // enough for the notes beside the controls
 constexpr double kJumpSeconds = 10;             // how far the Left and Right arrow keys move
 constexpr int kWheelVolumeStep = 5;             // percent for one notch of the mouse wheel
 constexpr int kVolumeDelay = 350, kVolumeRetry = 200;
 constexpr int kHideAfter = 2500, kHideRetry = 1000;
 constexpr int kResizeDelay = 150;
-constexpr int kIconResource = 1;
 
 bool Rotated(const core::Video& video) { return video.rotation == 90 || video.rotation == 270; }
 
@@ -120,7 +118,7 @@ bool PlayerWindow::Open() {
 
     const double zoom = std::min(1.0, std::min(std::min(960.0, areaWidth - 120) / videoWidth,
                                                std::min(540.0, areaHeight - 280) / videoHeight));
-    const float width = std::round((float)std::max(videoWidth * zoom, 760.0)) + 2;
+    const float width = std::round((float)std::max(videoWidth * zoom, kDefaultWidth)) + 2;
     const float height = std::round((float)(videoHeight * zoom)) + kControls + kTitleBar + 2;
     const int left = area.left + std::max(0, (int)((area.right - area.left) - std::lround(width * scale))) / 2;
 
@@ -147,22 +145,21 @@ void PlayerWindow::BuildWidgets() {
     picture_->onDoubleClick = [this] { ToggleFullscreen(); };
     controls_ = Add<ControlsPanel>();
 
-    icon_ = Add<ui::Image>(kIconResource);
-    title_ = Add<ui::Label>(L"PREVIEW", ui::palette::Heading, ui::Font{ui::kBodySize, true});
-    minimize_ = Add<ui::CaptionButton>(L"_");
+    title_ = Add<ui::Label>(L"Preview", ui::palette::Dim, ui::Font{ui::kBodySize, DWRITE_FONT_WEIGHT_SEMI_BOLD});
+    minimize_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Minimize);
     minimize_->tooltip = L"Minimize";
     minimize_->onClick = [this] { ShowWindow(Handle(), SW_MINIMIZE); };
-    fullscreenCaption_ = Add<ui::CaptionButton>(L"[]");
+    fullscreenCaption_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Fullscreen);
     fullscreenCaption_->tooltip = L"Fullscreen (F)";
     fullscreenCaption_->onClick = [this] { ToggleFullscreen(); };
-    close_ = Add<ui::CaptionButton>(L"x", true);
+    close_ = Add<ui::CaptionButton>(ui::CaptionButton::Kind::Close);
     close_->tooltip = L"Close (Esc)";
     close_->onClick = [this] { Close(); };
 
     seek_ = Add<ui::ScrubBar>();
     seek_->tooltip = L"Click or drag to seek. Left/Right: 10 seconds, comma/period: 1 frame";
     seek_->onScrub = [this](double fraction, bool done) { Scrub(fraction, done); };
-    toggle_ = Add<ui::IconButton>(ui::Icon::Play, ui::palette::Heading);
+    toggle_ = Add<ui::IconButton>(ui::Icon::Play, ui::palette::Bright);
     toggle_->onClick = [this] { Toggle(); };
     restart_ = Add<ui::IconButton>(ui::Icon::Start);
     restart_->onClick = [this] { Restart(); };
@@ -172,14 +169,14 @@ void PlayerWindow::BuildWidgets() {
     next_->onClick = [this] { StepFrames(1); };
     full_ = Add<ui::IconButton>(ui::Icon::Fullscreen);
     full_->onClick = [this] { ToggleFullscreen(); };
-    clock_ = Add<ui::Label>(L"", ui::palette::Text);
-    masterLabel_ = Add<ui::Label>(L"master", ui::palette::Label);
-    volume_ = Add<ui::AsciiSlider>();
+    clock_ = Add<ui::Label>(L"", ui::palette::Dim);
+    masterLabel_ = Add<ui::Label>(L"master", ui::palette::Dim);
+    volume_ = Add<ui::Slider>(kVolumeTrack);
     volume_->tooltip = L"The copy's own master volume, shared with the main window. Mouse wheel: 5%";
     volume_->SetPercent((int)std::lround(main_.Master() * 100));
     volume_->SetEnabled(main_.AudioTracks() > 0);
     volume_->onChange = [this](double value) { VolumeChanged(value); };
-    note_ = Add<ui::Label>(L"", ui::palette::Label);
+    note_ = Add<ui::Label>(L"", ui::palette::Dim);
 }
 
 void PlayerWindow::BringToFront() {
@@ -200,18 +197,17 @@ void PlayerWindow::Destroyed() {
 // ---- layout
 
 void PlayerWindow::Layout() {
-    const float width = Width(), height = Height(), scale = Scale();
+    const float width = Width(), height = Height();
     const bool windowed = !fullscreen_;
 
-    for (ui::Widget* widget : {(ui::Widget*)icon_, (ui::Widget*)title_, (ui::Widget*)minimize_,
-                               (ui::Widget*)fullscreenCaption_, (ui::Widget*)close_})
+    for (ui::Widget* widget : {(ui::Widget*)title_, (ui::Widget*)minimize_, (ui::Widget*)fullscreenCaption_,
+                               (ui::Widget*)close_})
         widget->SetVisible(windowed);
-    icon_->SetBounds({11, 8, 16, 16});
-    title_->SetBounds({37, 8, std::ceil(title_->Width(scale)), kLine});
+    title_->SetBounds({14, 9, std::ceil(title_->Width()), kTextHeight});
     const float button = ui::CaptionButton::kWidth;
-    close_->SetBounds({width - 1 - button, 1, button, kTitleBar - 1});
-    fullscreenCaption_->SetBounds({width - 1 - 2 * button, 1, button, kTitleBar - 1});
-    minimize_->SetBounds({width - 1 - 3 * button, 1, button, kTitleBar - 1});
+    close_->SetBounds({width - 1 - button, 1, button, kTitleBar});
+    fullscreenCaption_->SetBounds({width - 1 - 2 * button, 1, button, kTitleBar});
+    minimize_->SetBounds({width - 1 - 3 * button, 1, button, kTitleBar});
 
     const ui::Rect content = windowed ? ui::Rect{1, 1 + kTitleBar, width - 2, height - 2 - kTitleBar}
                                       : ui::Rect{0, 0, width, height};
@@ -219,22 +215,23 @@ void PlayerWindow::Layout() {
     picture_->SetBounds(windowed ? ui::Rect{content.x, content.y, content.w, content.h - kControls} : content);
     controls_->SetBounds(controls);
 
+    // The seek bar, and under it one row: buttons, time and notes, master volume, fullscreen.
     const float x = controls.x, y = controls.y;
-    seek_->SetBounds({x + 12, y + 9, controls.w - 22, ui::ScrubBar::kHeight});
-    const float row = y + 31;
-    toggle_->SetBounds({x + 12, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
-    restart_->SetBounds({x + 50, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
-    back_->SetBounds({x + 88, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
-    next_->SetBounds({x + 126, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
-    full_->SetBounds({x + controls.w - 42, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
-    clock_->SetBounds({x + 172, y + 35, controls.w - 172 - 50, kLine});
-
-    const float label = std::ceil(masterLabel_->Width(scale));
-    masterLabel_->SetBounds({x + 12, y + 59, label, kLine});
-    const float slider = ui::AsciiSlider::Width();
-    volume_->SetBounds({x + 20 + label, y + 59, slider, kLine});
-    const float note = x + 34 + label + slider;
-    note_->SetBounds({note, y + 59, std::max(0.f, controls.Right() - 10 - note), kLine});
+    seek_->SetBounds({x + 14, y + 6, controls.w - 28, ui::ScrubBar::kHeight});
+    const float row = y + 26;
+    float at = x + 10;
+    for (ui::IconButton* icon : {toggle_, restart_, back_, next_}) {
+        icon->SetBounds({at, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
+        at += ui::IconButton::kWidth + 4;
+    }
+    clock_->SetBounds({at + 8, row + 6, 120, kTextHeight});
+    full_->SetBounds({controls.Right() - 10 - ui::IconButton::kWidth, row, ui::IconButton::kWidth, ui::IconButton::kHeight});
+    const float slider = volume_->Width();
+    volume_->SetBounds({full_->Bounds().x - 8 - slider, row + 6, slider, ui::Slider::kHeight});
+    const float label = std::ceil(masterLabel_->Width());
+    masterLabel_->SetBounds({volume_->Bounds().x - 8 - label, row + 6, label, kTextHeight});
+    const float note = at + 136;
+    note_->SetBounds({note, row + 6, std::max(0.f, masterLabel_->Bounds().x - 12 - note), kTextHeight});
 
     PlaceVideo();
     // The engine is told the new size once the resizing settles.
@@ -244,9 +241,6 @@ void PlayerWindow::Layout() {
 
 void PlayerWindow::PaintBackground(ui::Painter& painter) {
     painter.Fill({0, 0, Width(), Height()}, ui::palette::Black);
-    if (fullscreen_) return;
-    painter.Fill({1, 1, Width() - 2, kTitleBar - 1}, ui::palette::TitleBar);
-    painter.Fill({1, kTitleBar, Width() - 2, 1}, ui::palette::Frame);
 }
 
 ui::Rect PlayerWindow::SurfaceBounds() const { return picture_->Bounds(); }
@@ -339,7 +333,7 @@ std::optional<PlayerWindow::Wanted> PlayerWindow::WhatIsWanted() const {
 void PlayerWindow::Play() {
     const std::optional<Wanted> wanted = WhatIsWanted();
     if (!wanted) {
-        Say(L"enter a size limit in the main window first", ui::palette::End);
+        Say(L"enter a size limit in the main window first", ui::palette::Bright);
         return;
     }
     Halt();
@@ -389,7 +383,7 @@ void PlayerWindow::Render(const Wanted& wanted) {
         engine_->Load(nullptr, nullptr);
         loaded_.reset();
         stateShown_.clear();
-        SetMessage(L"[ RENDERING  0% ]");
+        SetMessage(L"rendering 0%");
         DrawPosition();
     }
 
@@ -437,10 +431,10 @@ void PlayerWindow::Render(const Wanted& wanted) {
 
 void PlayerWindow::RenderProgress(int job, double fraction, int attempt) {
     if (job != renderJob_ || !rendering_) return;
-    std::wstring text = core::Format(L"[ RENDERING %3.0f%%", fraction * 100);
+    std::wstring text = core::Format(L"rendering %.0f%%", fraction * 100);
     if (attempt > 1) text += core::Format(L", attempt %d", attempt);
     if (picture_->Message().empty()) return;        // only the sound is being updated
-    picture_->SetMessage(text + L" ]");
+    picture_->SetMessage(text);
 }
 
 void PlayerWindow::RenderFailed(int job, const std::wstring& error) {
@@ -451,7 +445,7 @@ void PlayerWindow::RenderFailed(int job, const std::wstring& error) {
     std::wstring last = core::Trim(error);
     const size_t line = last.find_last_of(L'\n');
     if (line != std::wstring::npos) last = core::Trim(last.substr(line + 1));
-    Say(L"render failed: " + last.substr(0, 90), ui::palette::End);
+    Say(L"render failed: " + last.substr(0, 90), ui::palette::Bright);
 }
 
 void PlayerWindow::Rendered(int job, const Wanted& wanted, core::VideoPtr clip, long long size,
@@ -481,7 +475,7 @@ void PlayerWindow::CheckSettings() {
     if (!wanted || wanted->picture + wanted->sound == stateShown_) return;
     Pause();
     stateShown_.clear();
-    Say(L"settings changed: press PLAY to render the new version", ui::palette::Warn);
+    Say(L"settings changed: press PLAY to render the new version", ui::palette::Bright);
 }
 
 // ---- controls
@@ -699,7 +693,7 @@ void PlayerWindow::EngineChanged() {
     } else if (mode == Mode::Playing && lastMode_ != Mode::Playing) {
         WakeControls();
         const std::wstring problem = engine_->SoundProblem();
-        if (!problem.empty() && main_.Files().sound) Say(L"no sound: " + problem, ui::palette::Warn);
+        if (!problem.empty() && main_.Files().sound) Say(L"no sound: " + problem, ui::palette::Bright);
         lastMode_ = mode;
     } else {
         lastMode_ = mode;

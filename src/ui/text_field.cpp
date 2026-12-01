@@ -11,9 +11,8 @@
 namespace ui {
 namespace {
 
-const Font kField{kFieldSize, false, Spacing::Display};
-constexpr float kTextLeft = 6;          // from the left edge of the box to the text
-constexpr float kBaseline = 18;         // from the top of the box
+const Font kField{};
+constexpr float kTextLeft = 2;          // from the left edge of the box to the text
 
 std::wstring ClipboardText(HWND window) {
     std::wstring text;
@@ -67,13 +66,10 @@ void TextField::SelectAll() {
 
 Rect TextField::Content() const {
     const Rect& r = Bounds();
-    return {r.x + 4, r.y + 3, r.w - 8, r.h - 6};
+    return {r.x + 1, r.y + 3, r.w - 2, r.h - 6};
 }
 
-ComPtr<IDWriteTextLayout> TextField::MakeLayout() const {
-    ComPtr<IDWriteTextLayout> layout = Layout(text_, kField, window_ ? window_->Scale() : 1);
-    return layout;
-}
+ComPtr<IDWriteTextLayout> TextField::MakeLayout() const { return Layout(text_, kField); }
 
 float TextField::XOf(size_t position) const {
     float x = 0, y = 0;
@@ -192,23 +188,21 @@ void TextField::Undo(std::vector<State>& from, std::vector<State>& to) {
 
 void TextField::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    Color border = !Enabled() ? palette::Disabled : Focused() ? palette::Accent : Hovered() ? palette::Label : palette::FieldBorder;
-    if (Enabled()) painter.FillRounded(r, 2, palette::Field);
-    painter.Border(r, border, 1, 2);
+    // Just a line under the text, brighter while typing in it.
+    const Color line = !Enabled() ? palette::Line : Focused() ? palette::Fill : Hovered() ? palette::Outline : palette::Line;
+    painter.Fill({r.x, r.Bottom() - 1, r.w, 1}, line);
 
     Rect content = Content();
     painter.PushClip(content);
     float x = r.x + kTextLeft - scroll_;
-    float top = r.y + kBaseline - std::floor(CellOf(kField).baseline + 0.5f);
+    float top = std::floor(r.y + (r.h - LineHeight(kField)) / 2);
     if (Focused() && Selected()) {
         float from = XOf(SelectionStart()), to = XOf(SelectionEnd());
-        Color highlight = palette::Accent;
-        highlight.a = 0.45f;
-        painter.Fill({x + from, content.y + 1, to - from, content.h - 2}, highlight);
+        painter.Fill({x + from, content.y + 1, to - from, content.h - 2}, Rgb(0xffffff, 0.2f));
     }
     if (!text_.empty()) painter.Text(text_, kField, x, top, Enabled() ? palette::Text : palette::Disabled);
     if (Focused() && caretOn_)
-        painter.Fill({std::floor(x + XOf(caret_)), content.y + 1, 1, content.h - 2}, palette::Accent);
+        painter.Fill({std::floor(x + XOf(caret_)), content.y + 3, 1, content.h - 6}, palette::Bright);
     painter.PopClip();
 }
 

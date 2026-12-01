@@ -36,7 +36,7 @@ several times longer than the ones right after it.
 | `app/main.cpp` | Entry point: the window, or the windowless "Compress" entry |
 | `app/main_window*.cpp` | The main window, split by topic (selection, audio, output) |
 | `app/player_window.cpp`, `preview_files.cpp` | The preview player and its rendered copy in a temporary folder |
-| `app/preview_view.cpp` | The picture in the START and END panels |
+| `app/preview_view.cpp` | The picture in the START and END columns |
 | `app/quick_compress.cpp` | "Compress with Clip Fitter" |
 | `app/dialog.cpp`, `file_dialogs.cpp` | The app's message boxes; Windows' file dialogs |
 | `core/video_info.cpp` | Streams, frame timestamps and keyframes of a file |
@@ -49,8 +49,7 @@ several times longer than the ones right after it.
 | `media/preview_engine.cpp` | The pictures for the START and END previews |
 | `media/player_engine.cpp`, `audio.cpp` | Playback of picture and sound |
 | `ui/window.cpp`, `gfx.cpp` | Windows, drawing, text and colours |
-| `ui/widgets.cpp`, `text_field.cpp` | The ASCII-style controls |
-| `ui/night_sky.cpp` | The sky background and the frosted glass behind panels |
+| `ui/widgets.cpp`, `text_field.cpp` | The controls: flat, in black and greys |
 | `res/` | Manifest, icon, and the script that draws the icon (Python + Pillow) |
 
 The size limit last used is kept in `%APPDATA%\ClipFitter\settings.json`.

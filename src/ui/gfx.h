@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// The drawing devices the windows share, text, and the colours of the night-sky ASCII look.
+// The drawing devices the windows share, text, and the colours: flat black and neutral greys.
 //
 // The interface is drawn with Direct3D's software rasterizer (WARP), which takes a few
 // milliseconds to start where the graphics card's driver takes a fifth of a second. Video is
@@ -35,31 +35,29 @@ constexpr Color Rgb(unsigned hex, float alpha = 1) {
 
 namespace palette {
 // Text, from most to least important.
-constexpr Color Heading = Rgb(0xf4e7b4);      // panel titles: moonlight
-constexpr Color Text = Rgb(0xe8edff);         // values and main text
-constexpr Color Label = Rgb(0xaab7f0);        // names of fields
-constexpr Color Hint = Rgb(0x8391cf);         // explanations after titles
-constexpr Color Disabled = Rgb(0x4b578f);
-// Meaning.
-constexpr Color Start = Rgb(0x7ee8b0);
-constexpr Color End = Rgb(0xff93a3);
-constexpr Color Warn = Rgb(0xffcc66);
-constexpr Color Accent = Rgb(0xe8dcae);
-// Surfaces.
-constexpr Color Frame = Rgb(0x5466b8);        // + - | panel frames
-constexpr Color Field = Rgb(0x141c4c);        // text boxes
-constexpr Color FieldBorder = Rgb(0x3f4c8c);
-constexpr Color Panel = Rgb(0x0b1131);        // solid panel colour
-constexpr Color TitleBar = Rgb(0x070b24);
+constexpr Color Bright = Rgb(0xffffff);       // hovered, warnings and results
+constexpr Color Title = Rgb(0xebebeb);        // the app's name
+constexpr Color Text = Rgb(0xdbdbdb);         // values and main text
+constexpr Color Dim = Rgb(0x8f8f8f);          // names, headings, plain buttons
+constexpr Color Faint = Rgb(0x7a7a7a);        // side notes
+constexpr Color Disabled = Rgb(0x4a4a4a);
+// Lines and surfaces.
+constexpr Color Line = Rgb(0x262626);         // under text boxes
+constexpr Color Track = Rgb(0x292929);        // the empty part of sliders and bars
+constexpr Color Fill = Rgb(0xe6e6e6);         // the filled part, ticked boxes, switches
+constexpr Color Raised = Rgb(0x161616);       // the main button
+constexpr Color Outline = Rgb(0x6e6e6e);      // the main button's edge
+constexpr Color Picture = Rgb(0x0b0b0c);      // behind the previews
+constexpr Color Edge = Rgb(0x1f1f1f);         // the window's frame
 constexpr Color Black = Rgb(0x000000);
-constexpr Color White = Rgb(0xffffff);
 }  // namespace palette
 
 // Font sizes in device-independent pixels.
 constexpr float kSmallSize = 12;
-constexpr float kBodySize = 13.5f;
-constexpr float kFieldSize = 14.5f;
-constexpr float kHeadingSize = 16;
+constexpr float kBodySize = 13;
+constexpr float kNameSize = 14;
+constexpr float kHeadingSize = 18;
+constexpr float kTitleSize = 28;
 
 struct Rect {
     float x = 0, y = 0, w = 0, h = 0;
@@ -88,35 +86,24 @@ Gfx& Graphics();
 
 // ---- text
 
-enum class Spacing {
-    Display,    // glyphs land on whole pixels, for running text (crisp at small sizes)
-    Natural,    // the font's own widths, for the characters that draw frames and bars
-};
-
 struct Font {
     float size = kBodySize;
-    bool bold = false;
-    Spacing spacing = Spacing::Display;
+    DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL;
 };
 
-// The size of one character of the mono font.
-struct Cell {
-    float width, height, baseline;
-};
-const Cell& CellOf(const Font& font);
-
-// The app's font: the first installed of Cascadia Mono, Consolas and Courier New.
-const wchar_t* FontFamily();
+// Segoe UI at this size and weight, on one line.
+IDWriteTextFormat* Format(const Font& font);
+// The height of one line of it.
+float LineHeight(const Font& font);
 
 // A piece of text ready to draw. Layouts are cached, so asking again costs nothing.
-IDWriteTextLayout* Layout(const std::wstring& text, const Font& font, float pixelsPerDip);
-float TextWidth(const std::wstring& text, const Font& font, float pixelsPerDip);
+IDWriteTextLayout* Layout(const std::wstring& text, const Font& font);
+float TextWidth(const std::wstring& text, const Font& font);
 
-// A run of text with its own colour and weight, for lines that mix them.
+// A run of text with its own colour, for lines that mix them.
 struct Span {
     std::wstring text;
     Color color;
-    bool bold = false;
 };
 
 // ---- drawing
@@ -133,6 +120,7 @@ public:
     void FillRounded(const Rect& rect, float radius, const Color& color);
     // A line just inside the rectangle.
     void Border(const Rect& rect, const Color& color, float thickness = 1, float radius = 0);
+    void Line(float x1, float y1, float x2, float y2, const Color& color, float thickness = 1);
     void Ellipse(float x, float y, float radius, const Color& color);
     // `top` is the top of the line of text.
     void Text(const std::wstring& text, const Font& font, float x, float top, const Color& color);
