@@ -230,7 +230,7 @@ void MainWindow::CancelEncoding() {
 // ---- preview player
 
 void MainWindow::OpenPlayer() {
-    if (!video_ || loading_ || !encoderChecked_) return;
+    if (!video_ || loading_ || updating_ || !encoderChecked_) return;
     ApplyTypedFields();
     if (!player_ || !player_->Alive()) {
         player_ = std::make_unique<PlayerWindow>(*this);

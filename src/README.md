@@ -33,8 +33,8 @@ several times longer than the ones right after it.
 
 | Folder / file | What it does |
 |---|---|
-| `app/main.cpp` | Entry point: the window, or the windowless "Compress" entry |
-| `app/main_window*.cpp` | The main window, split by topic (selection, audio, output) |
+| `app/main.cpp` | Entry point: the window, the windowless "Compress" entry, or installing an update as administrator |
+| `app/main_window*.cpp` | The main window, split by topic (selection, audio, output, update) |
 | `app/player_window.cpp`, `preview_files.cpp` | The preview player and its rendered copy in a temporary folder |
 | `app/preview_view.cpp` | The picture in the START and END columns |
 | `app/quick_compress.cpp` | "Compress with Clip Fitter" |
@@ -44,15 +44,28 @@ several times longer than the ones right after it.
 | `core/audio_mix.h` | Which audio tracks are kept, their volumes, mixing |
 | `core/process.cpp` | Finding and running ffmpeg |
 | `core/settings.cpp`, `shell_menu.cpp` | What is remembered between runs; the right-click menu entries |
+| `core/update.cpp`, `json.cpp` | Finding, downloading and installing a newer release; reading JSON |
 | `media/gpu.cpp` | The graphics card's device, video swap chains, decode pacing |
 | `media/decoder.cpp`, `converter.cpp` | Decoding frames; drawing them scaled and turned the right way up |
 | `media/preview_engine.cpp` | The pictures for the START and END previews |
 | `media/player_engine.cpp`, `audio.cpp` | Playback of picture and sound |
 | `ui/window.cpp`, `gfx.cpp` | Windows, drawing, text and colours |
 | `ui/widgets.cpp`, `text_field.cpp` | The controls: flat, in black and greys |
-| `res/` | Manifest, icon, and the script that draws the icon (Python + Pillow) |
+| `res/` | Version number, manifest, icon, and the script that draws the icon (Python + Pillow) |
 
-The size limit last used is kept in `%APPDATA%\ClipFitter\settings.json`.
+The size limit last used, and whether to look for updates, are kept in
+`%APPDATA%\ClipFitter\settings.json`.
+
+## Releasing
+
+1. Raise the version in `res/version.h`.
+2. Run `.\build-portable.ps1`.
+3. On GitHub, publish a release tagged `v` plus that version (`v3.0.0`), with `dist\ClipFitter.zip`
+   attached under that name.
+
+Copies with a lower version offer it when they start. They check the download against the SHA-256
+GitHub lists for the file. Installing replaces the app's files with the zip's, except that a copy
+without its own `ffmpeg.exe` is not given one.
 
 ## Self-test
 

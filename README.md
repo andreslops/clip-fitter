@@ -20,6 +20,8 @@ the CPU with x264 on PCs without it.
   hear the audio changes before saving.
 - **Right-click menu.** Open a video in Clip Fitter, or compress it right away without opening
   the window.
+- **Auto-update.** When the app starts it looks for a newer release on GitHub, and asks before
+  installing it. Untick **Auto-update** to turn this off.
 
 ![The preview player playing the rendered copy](docs/preview-player.png)
 

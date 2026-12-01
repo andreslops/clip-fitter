@@ -9,6 +9,7 @@
 #include "app/preview_files.h"
 #include "app/preview_view.h"
 #include "core/encoder.h"
+#include "core/update.h"
 #include "ui/text_field.h"
 #include "ui/widgets.h"
 #include "ui/window.h"
@@ -27,6 +28,7 @@ struct Step {
 //   main_window_selection.cpp   start and end frames, previews, timeline, arrow keys
 //   main_window_audio.cpp       the audio track list
 //   main_window_output.cpp      size limit, file name, encoding, the preview player
+//   main_window_update.cpp      the auto-update option and installing a new version
 class MainWindow : public ui::Window {
 public:
     MainWindow();
@@ -90,6 +92,19 @@ private:
         }
     };
 
+    // The update being downloaded or installed. Destroying it cancels the download and waits.
+    struct Updating {
+        std::shared_ptr<core::CancelToken> cancel = std::make_shared<core::CancelToken>();
+        bool installing = false;
+        std::thread thread;
+
+        ~Updating() {
+            cancel->Cancel();
+            if (thread.joinable()) thread.join();
+        }
+    };
+    enum class UpdateResult { Installed, Cancelled, Failed };
+
     static constexpr int kVisibleTracks = 3;        // more than this scrolls
 
     // ---- frame and layout
@@ -104,7 +119,7 @@ private:
     void SetReady();
     void OpenClicked();
     void ShowVideo(core::VideoPtr video);
-    bool Busy() const { return encoding_ != nullptr || loading_; }
+    bool Busy() const { return encoding_ != nullptr || updating_ != nullptr || loading_; }
 
     // ---- selection
     void BuildCards();
@@ -126,6 +141,15 @@ private:
     SIZE PreviewPixels() const;             // the size the pictures are shown at
     void RefitPreviews();
     void ShowPreview(int side, int frame);
+
+    // ---- update
+    void BuildUpdateOption();
+    void SetAutoUpdate(bool on);
+    void CheckForUpdate();
+    void OfferUpdate(const core::update::Release& release);
+    void StartUpdate(const core::update::Release& release);
+    void ShowInstalling();
+    void FinishUpdate(UpdateResult result, const std::wstring& error);
 
     // ---- audio
     void BuildAudio();
@@ -180,12 +204,14 @@ private:
     // Output.
     bool outputChosen_ = false;     // the user picked or typed a name, so stop suggesting one
     std::unique_ptr<Encoding> encoding_;
+    std::unique_ptr<Updating> updating_;
     PreviewFiles files_;
     std::unique_ptr<PlayerWindow> player_;
 
     // ---- widgets
     ui::Label* titleText_ = nullptr;
     ui::TextButton* menuButton_ = nullptr;
+    ui::CheckBox* autoUpdate_ = nullptr;
     ui::CaptionButton *minimizeButton_ = nullptr, *maximizeButton_ = nullptr, *closeButton_ = nullptr;
     ui::Label* infoText_ = nullptr;
     ui::TextButton* openButton_ = nullptr;

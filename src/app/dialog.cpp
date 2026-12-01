@@ -13,6 +13,16 @@ namespace {
 constexpr float kCaption = 52;                  // the strip with the title, which moves the box
 constexpr float kPadding = 24, kTextTop = 57, kButtonHeight = 34;
 constexpr float kMaxTextWidth = 620, kMaxTextHeight = 420, kMinTextWidth = 320;
+constexpr float kWidthWithOption = 440;         // room for the tick box beside the buttons
+
+// What a box shows.
+struct Contents {
+    std::wstring title, message;
+    const wchar_t* yes = L"OK";
+    const wchar_t* no = nullptr;            // null: there is only one button
+    const wchar_t* option = nullptr;        // a tick box beside the buttons, if not null
+    bool* ticked = nullptr;                 // its state, which the user can change
+};
 
 // The message: wrapped, scrolled if long, and selectable so that it can be copied.
 class MessageText : public ui::Widget {
@@ -91,11 +101,12 @@ private:
 
 class Dialog : public ui::Window {
 public:
-    bool Run(HWND owner, const std::wstring& title, const std::wstring& message, bool question) {
-        title_ = title;
+    bool Run(HWND owner, const Contents& contents) {
+        title_ = contents.title;
+        const std::wstring& message = contents.message;
 
         ui::WindowOptions options;
-        options.title = title;
+        options.title = title_;
         options.owner = owner;
         options.captionHeight = kCaption;
 
@@ -104,6 +115,7 @@ public:
         D2D1_SIZE_F size = text->Measure();
         const float titleWidth = std::ceil(ui::TextWidth(title_, kTitle));
         float width = std::max(size.width, titleWidth) + 2 * kPadding;
+        if (contents.option) width = std::max(width, kWidthWithOption);
         float height = kTextTop + size.height + 20 + kButtonHeight + 19;
 
         RECT around;
@@ -116,7 +128,7 @@ public:
         int left = (around.left + around.right - pixelWidth) / 2;
         int top = (around.top + around.bottom - pixelHeight) / 2;
         if (!Create(options, width, height, left, top)) {
-            MessageBoxW(owner, message.c_str(), title.c_str(), question ? MB_YESNO : MB_OK);
+            MessageBoxW(owner, message.c_str(), title_.c_str(), contents.no ? MB_YESNO : MB_OK);
             return false;
         }
 
@@ -132,11 +144,14 @@ public:
             right -= w + 12;
             made->onClick = [this, result] { Answer(result); };
         };
-        if (question) {
-            button(L"Yes", ui::TextButton::Style::Main, true);
-            button(L"No", ui::TextButton::Style::Link, false);
-        } else {
-            button(L"OK", ui::TextButton::Style::Main, true);
+        button(contents.yes, ui::TextButton::Style::Main, true);
+        if (contents.no) button(contents.no, ui::TextButton::Style::Link, false);
+        if (contents.option) {
+            auto* option = Add<ui::CheckBox>(contents.option);
+            option->compact = true;
+            option->SetChecked(*contents.ticked);
+            option->onToggle = [ticked = contents.ticked](bool on) { *ticked = on; };
+            option->SetBounds({kPadding, buttonTop, option->Width(), kButtonHeight});
         }
 
         BOOL disabled = FALSE;
@@ -184,11 +199,16 @@ private:
 }  // namespace
 
 void ShowError(HWND owner, const std::wstring& title, const std::wstring& message) {
-    Dialog().Run(owner, title, message, false);
+    Dialog().Run(owner, {title, message});
 }
 
 bool Ask(HWND owner, const std::wstring& title, const std::wstring& message) {
-    return Dialog().Run(owner, title, message, true);
+    return Dialog().Run(owner, {title, message, L"Yes", L"No"});
+}
+
+bool AskToUpdate(HWND owner, const std::wstring& message, bool& autoUpdate) {
+    return Dialog().Run(owner,
+                        {L"Update available", message, L"Update and restart", L"Not now", L"Auto-update", &autoUpdate});
 }
 
 }  // namespace app

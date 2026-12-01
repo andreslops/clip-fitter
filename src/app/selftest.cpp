@@ -16,6 +16,7 @@
 #include "app/player_window.h"
 #include "core/settings.h"
 #include "core/shell_menu.h"
+#include "core/update.h"
 #include "core/util.h"
 #include "media/converter.h"
 #include "media/gpu.h"
@@ -425,6 +426,14 @@ private:
         std::ofstream(core::Settings::FilePath(), std::ios::binary) << "{ not json";
         window_.RestoreSizeLimit();
         Check(window_.sizeField_->Text() == L"20", L"damaged file shows " + window_.sizeField_->Text());
+        Check(window_.autoUpdate_->Checked() && core::Settings::Load().autoUpdate, L"auto-update is on by default");
+        window_.autoUpdate_->onClick();
+        const bool off = !window_.autoUpdate_->Checked() && !core::Settings::Load().autoUpdate;
+        TypeSize(L"15");
+        Check(off && !core::Settings::Load().autoUpdate && core::Settings::Load().sizeLimit == L"15",
+              L"unticked, auto-update stays off when the size limit is saved");
+        window_.autoUpdate_->onClick();
+        Check(core::Settings::Load().autoUpdate, L"ticked again, it is on");
         Pick(0);
         Check(window_.mixToggle_->Checked() && window_.audio_.mix, L"mixing is on by default");
     }
@@ -705,6 +714,7 @@ int RunSelfTest(const std::wstring& video, const std::wstring& report, bool only
     }
     ui::TestPlacement().neverActivate = true;
     ui::TestPlacement().topmost = true;
+    core::update::LatestAddress().clear();          // never ask GitHub, or show its offer
     // The test's size limits and right-click entries stay out of the user's own.
     core::Settings::FilePath() = core::TempFolder() + L"clipfitter-selftest-settings.json";
     DeleteFileW(core::Settings::FilePath().c_str());

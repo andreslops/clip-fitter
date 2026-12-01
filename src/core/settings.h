@@ -6,7 +6,8 @@ namespace core {
 // What the app remembers between runs, kept as JSON in %APPDATA%\ClipFitter\settings.json.
 // A missing or damaged file just means the defaults.
 struct Settings {
-    std::wstring sizeLimit = L"20";         // as typed in the OUTPUT panel, in MB
+    std::wstring sizeLimit = L"20";         // as typed in the OUTPUT column, in MB
+    bool autoUpdate = true;                 // look for a new version when the app starts
 
     static std::wstring& FilePath();        // the self-test points this at a scratch file
     static Settings Load();

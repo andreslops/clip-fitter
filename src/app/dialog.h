@@ -10,5 +10,8 @@ namespace app {
 void ShowError(HWND owner, const std::wstring& title, const std::wstring& message);
 // Enter answers yes, Escape answers no.
 bool Ask(HWND owner, const std::wstring& title, const std::wstring& message);
+// Offers an update: true to install it now. `autoUpdate` is the "Auto-update" tick, which the
+// user can clear here too.
+bool AskToUpdate(HWND owner, const std::wstring& message, bool& autoUpdate);
 
 }  // namespace app

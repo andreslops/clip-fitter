@@ -101,6 +101,8 @@ public:
     virtual float Width() const;
     void Paint(Painter& painter) override;
 
+    bool compact = false;       // a smaller box and lighter words, like a Small button's
+
 protected:
     // The label, `indent` from the left.
     void PaintLabel(Painter& painter, float indent);

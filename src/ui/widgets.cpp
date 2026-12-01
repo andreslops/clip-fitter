@@ -14,6 +14,7 @@ constexpr float kMainPadding = 20;
 constexpr float kHandleRadius = 6;
 constexpr float kValueGap = 10, kValueWidth = 44;       // a percentage beside a bar
 constexpr float kBoxSize = 16, kSwitchWidth = 42, kSwitchHeight = 24, kLabelGap = 10;
+constexpr float kSmallBoxSize = 13, kSmallLabelGap = 7;
 constexpr int kSliderTop = 300;
 
 const Font kBody{};
@@ -220,25 +221,33 @@ void CheckBox::SetChecked(bool checked) {
     Invalidate();
 }
 
-float CheckBox::Width() const { return kBoxSize + kLabelGap + std::ceil(TextWidth(label_, kName)); }
+float CheckBox::Width() const {
+    if (compact) return kSmallBoxSize + kSmallLabelGap + std::ceil(TextWidth(label_, {kSmallSize}));
+    return kBoxSize + kLabelGap + std::ceil(TextWidth(label_, kName));
+}
 
 void CheckBox::PaintLabel(Painter& painter, float indent) {
     const Rect& r = Bounds();
-    const Color text = !Enabled() ? palette::Disabled : Hovered() ? palette::Bright : checked_ ? palette::Text : palette::Dim;
-    painter.TextTrimmed(label_, kName, r.x + indent, Centred(kName, r.y, r.h), r.w - indent, text);
+    const Font font = compact ? Font{kSmallSize} : kName;
+    const Color resting = checked_ && !compact ? palette::Text : palette::Dim;
+    const Color text = !Enabled() ? palette::Disabled : Hovered() ? palette::Bright : resting;
+    painter.TextTrimmed(label_, font, r.x + indent, Centred(font, r.y, r.h), r.w - indent, text);
 }
 
 void CheckBox::Paint(Painter& painter) {
     const Rect& r = Bounds();
-    const Rect box{r.x, std::floor(r.y + (r.h - kBoxSize) / 2), kBoxSize, kBoxSize};
+    const float size = compact ? kSmallBoxSize : kBoxSize;
+    const Rect box{r.x, std::floor(r.y + (r.h - size) / 2), size, size};
     if (Checked()) {
-        painter.FillRounded(box, 4, Enabled() ? palette::Fill : palette::Disabled);
-        painter.Line(box.x + 4, box.y + 8.5f, box.x + 7, box.y + 11.5f, palette::Black, 1.6f);
-        painter.Line(box.x + 7, box.y + 11.5f, box.x + 12, box.y + 4.5f, palette::Black, 1.6f);
+        const Color fill = !compact ? palette::Fill : Hovered() ? palette::Bright : palette::Dim;
+        painter.FillRounded(box, 4, Enabled() ? fill : palette::Disabled);
+        const float s = size / kBoxSize;        // the tick is drawn for a 16 x 16 box
+        painter.Line(box.x + 4 * s, box.y + 8.5f * s, box.x + 7 * s, box.y + 11.5f * s, palette::Black, 1.6f);
+        painter.Line(box.x + 7 * s, box.y + 11.5f * s, box.x + 12 * s, box.y + 4.5f * s, palette::Black, 1.6f);
     } else {
         painter.Border(box, !Enabled() ? palette::Line : Hovered() ? palette::Dim : palette::Disabled, 1, 4);
     }
-    PaintLabel(painter, kBoxSize + kLabelGap);
+    PaintLabel(painter, size + (compact ? kSmallLabelGap : kLabelGap));
 }
 
 float Toggle::Width() const { return kSwitchWidth + kLabelGap + std::ceil(TextWidth(label_, {kNameSize})); }

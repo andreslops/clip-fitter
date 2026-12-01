@@ -24,6 +24,7 @@ add_executable(ClipFitter WIN32
   src/app/main_window_selection.cpp
   src/app/main_window_audio.cpp
   src/app/main_window_output.cpp
+  src/app/main_window_update.cpp
   src/app/player_window.cpp
   src/app/preview_view.cpp
   src/app/preview_files.cpp
@@ -36,6 +37,8 @@ add_executable(ClipFitter WIN32
   src/core/encoder.cpp
   src/core/settings.cpp
   src/core/shell_menu.cpp
+  src/core/json.cpp
+  src/core/update.cpp
   src/media/gpu.cpp
   src/media/decoder.cpp
   src/media/converter.cpp
@@ -57,7 +60,9 @@ target_link_directories(ClipFitter PRIVATE "${FFMPEG_DIR}/lib")
 target_link_libraries(ClipFitter PRIVATE
   avcodec avformat avutil swscale swresample
   user32 gdi32 shell32 ole32 oleaut32 uuid advapi32 shlwapi comctl32 comdlg32
-  d3d11 dxgi d2d1 dwrite dcomp dwmapi shcore windowscodecs avrt winmm delayimp)
+  d3d11 dxgi d2d1 dwrite dcomp dwmapi shcore windowscodecs avrt winmm winhttp bcrypt delayimp)
+# Only updating needs these: they are loaded when it does.
+target_link_options(ClipFitter PRIVATE /DELAYLOAD:winhttp.dll /DELAYLOAD:bcrypt.dll)
 
 # FFmpeg is loaded only when a video is first used, so it does not slow the window's opening.
 file(GLOB FFMPEG_DLLS
@@ -72,5 +77,5 @@ add_custom_command(TARGET ClipFitter POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFMPEG_DIR}/LICENSE.txt" $<TARGET_FILE_DIR:ClipFitter>/ffmpeg-libraries-LICENSE.txt
   VERBATIM)
 set_source_files_properties(src/res/app.rc PROPERTIES OBJECT_DEPENDS
-  "${CMAKE_SOURCE_DIR}/src/res/app.manifest;${CMAKE_SOURCE_DIR}/src/res/icon.ico")
+  "${CMAKE_SOURCE_DIR}/src/res/app.manifest;${CMAKE_SOURCE_DIR}/src/res/icon.ico;${CMAKE_SOURCE_DIR}/src/res/version.h")
 target_link_options(ClipFitter PRIVATE /MANIFEST:NO)     # the manifest comes from app.rc

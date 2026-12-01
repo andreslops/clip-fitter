@@ -19,6 +19,8 @@ vídeo é codificado em H.264 na GPU com o NVIDIA NVENC, ou na CPU com o x264 em
 - **Prévia do resultado real.** O player renderiza a cópia de verdade, então você vê a compressão e
   ouve as mudanças no áudio antes de salvar.
 - **Menu do botão direito.** Abra um vídeo no Clip Fitter ou comprima-o na hora, sem abrir a janela.
+- **Atualização automática.** Ao abrir, o aplicativo procura uma versão mais nova no GitHub e
+  pergunta antes de instalá-la. Desmarque **Auto-update** para desativar.
 
 ![O player de prévia tocando a cópia renderizada](docs/preview-player.png)
 

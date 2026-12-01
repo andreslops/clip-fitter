@@ -84,6 +84,7 @@ bool MainWindow::Open() {
     Show();
     // Only now that the window is on screen: what takes a while and can wait.
     CheckEncoder();
+    CheckForUpdate();
     return true;
 }
 
@@ -119,7 +120,11 @@ void MainWindow::BuildStatus() {
     statusText_ = Add<ui::Label>(L"ready", ui::palette::Faint, ui::Font{ui::kSmallSize});
     progress_ = Add<ui::ProgressBar>();
     cancelButton_ = Add<ui::TextButton>(L"Cancel");
-    cancelButton_->onClick = [this] { CancelEncoding(); };
+    cancelButton_->onClick = [this] {
+        if (updating_) updating_->cancel->Cancel();
+        else CancelEncoding();
+    };
+    BuildUpdateOption();
     menuButton_ = Add<ui::TextButton>(L"Add to right-click menu", ui::TextButton::Style::Small);
     menuButton_->onClick = [this] { AddToMenu(); };
     menuButton_->tooltipWhenDisabled = true;
@@ -176,16 +181,18 @@ void MainWindow::Layout() {
         refitTimer_ = After(150, [this] { RefitPreviews(); });
 }
 
-// The line along the bottom; while encoding it also holds the progress and Cancel.
+// The line along the bottom; while encoding or updating it also holds the progress and Cancel.
 void MainWindow::LayOutStatus() {
     const float top = Height() - 45;
     const float menu = menuButton_->Width();
     menuButton_->SetBounds({Width() - kMargin + 4 - menu, top + 7, menu, 30});
-    float right = menuButton_->Bounds().x - 16;
-    const bool encoding = encoding_ != nullptr;
-    progress_->SetVisible(encoding);
-    cancelButton_->SetVisible(encoding);
-    if (encoding) {
+    const float update = autoUpdate_->Width();
+    autoUpdate_->SetBounds({menuButton_->Bounds().x - 20 - update, top + 7, update, 30});
+    float right = autoUpdate_->Bounds().x - 20;
+    const bool working = encoding_ != nullptr || updating_ != nullptr;
+    progress_->SetVisible(working);
+    cancelButton_->SetVisible(working);
+    if (working) {
         const float cancel = cancelButton_->Width();
         cancelButton_->SetBounds({right - cancel, top + 7, cancel, 30});
         progress_->SetBounds({cancelButton_->Bounds().x - 16 - 260, top + 13, 260, kTextHeight});
@@ -239,8 +246,8 @@ void MainWindow::SetReady() {
     openButton_->SetEnabled(!busy);
     createButton_->SetEnabled(ready && encoderChecked_);
     browseButton_->SetEnabled(ready);
-    cancelButton_->SetEnabled(encoding_ != nullptr);
-    playButton_->SetEnabled(video_ && !loading_ && encoderChecked_);
+    cancelButton_->SetEnabled(encoding_ != nullptr || (updating_ && !updating_->installing));
+    playButton_->SetEnabled(video_ && !loading_ && !updating_ && encoderChecked_);
     for (Card& card : cards_) {
         for (ui::TextButton* step : card.steps) step->SetEnabled(ready);
         card.frameField->SetEnabled(ready);
@@ -341,6 +348,7 @@ bool MainWindow::CanClose() {
 void MainWindow::Destroyed() {
     SaveSizeLimit();
     encoding_.reset();              // waits for a cancelled encode to stop
+    updating_.reset();              // and for an update to stop, or finish replacing files
     ClosePlayer();
     player_.reset();
     files_.Cleanup();

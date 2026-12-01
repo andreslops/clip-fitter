@@ -12,6 +12,7 @@
 #include "app/quick_compress.h"
 #include "core/process.h"
 #include "core/shell_menu.h"
+#include "core/update.h"
 #include "core/util.h"
 #include "media/gpu.h"
 
@@ -30,7 +31,20 @@ std::vector<std::wstring> Arguments() {
     return result;
 }
 
+// The administrator's half of an update, for a folder others may not write to.
+int InstallUpdate(const std::wstring& zip) {
+    try {
+        core::update::Install(zip, core::ExeFolder());
+        return 0;
+    } catch (const core::Error& error) {
+        app::ShowError(nullptr, L"Update failed", error.message);
+        return 1;
+    }
+}
+
 int Run(const std::vector<std::wstring>& arguments) {
+    if (arguments.size() == 2 && arguments[0] == core::update::kInstallArgument) return InstallUpdate(arguments[1]);
+
     // The right-click "Compress" entry: no window is shown unless it fails.
     if (arguments.size() == 2 && arguments[0] == core::shell_menu::kCompressArgument)
         return app::QuickCompress(arguments[1]);
@@ -43,7 +57,10 @@ int Run(const std::vector<std::wstring>& arguments) {
     if (arguments.size() >= 3 && arguments[0] == L"--selftest")
         return app::RunSelfTest(arguments[1], arguments[2], arguments.size() > 3 && arguments[3] == L"--only-screen");
 #endif
-    std::thread([] { app::PreviewFiles::RemoveStale(); }).detach();
+    std::thread([] {
+        app::PreviewFiles::RemoveStale();
+        core::update::RemovePrevious(core::ExeFolder());
+    }).detach();
 
     app::MainWindow window;
     if (!window.Open()) {
