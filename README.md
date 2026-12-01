@@ -120,4 +120,3 @@ To remove them, run `.\context-menu.ps1 -Remove`.
 ## Development
 
 [src/README.md](src/README.md) describes how the app works, where things are and the self-test.
-`clip_fitter.pyw` is the original Python version, kept for reference.

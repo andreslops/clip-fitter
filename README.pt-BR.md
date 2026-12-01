@@ -124,4 +124,4 @@ adicione-as de novo. Para removê-las, execute `.\context-menu.ps1 -Remove`.
 ## Desenvolvimento
 
 [src/README.md](src/README.md) (em inglês) descreve como o aplicativo funciona, onde fica cada
-coisa e o autoteste. `clip_fitter.pyw` é a versão original em Python, mantida como referência.
+coisa e o autoteste.
