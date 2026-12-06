@@ -36,6 +36,7 @@ Settings Settings::Load() {
     if (const Json* limit = json->Find(L"SizeLimit"); limit && limit->kind == Json::Kind::String)
         settings.sizeLimit = limit->text;
     if (json->Text(L"AutoUpdate") == L"false") settings.autoUpdate = false;
+    if (json->Text(L"CopyToClipboard") == L"false") settings.copyToClipboard = false;
     return settings;
 }
 
@@ -44,7 +45,8 @@ void Settings::Save() const {
     HANDLE file = CreateFileW(FilePath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
     const std::string text = Utf8(L"{\r\n  \"SizeLimit\": \"" + JsonEscape(sizeLimit) + L"\",\r\n  \"AutoUpdate\": " +
-                                  (autoUpdate ? L"true" : L"false") + L"\r\n}");
+                                  (autoUpdate ? L"true" : L"false") + L",\r\n  \"CopyToClipboard\": " +
+                                  (copyToClipboard ? L"true" : L"false") + L"\r\n}");
     DWORD written = 0;
     WriteFile(file, text.data(), (DWORD)text.size(), &written, nullptr);
     CloseHandle(file);

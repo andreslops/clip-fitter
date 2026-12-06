@@ -29,6 +29,7 @@ add_executable(ClipFitter WIN32
   src/app/player_window.cpp
   src/app/preview_view.cpp
   src/app/preview_files.cpp
+  src/app/clipboard.cpp
   src/app/file_dialogs.cpp
   src/app/dialog.cpp
   src/app/quick_compress.cpp

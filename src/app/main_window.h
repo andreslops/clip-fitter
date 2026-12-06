@@ -160,6 +160,8 @@ private:
     // ---- update
     void BuildUpdateOption();
     void SetAutoUpdate(bool on);
+    void BuildCopyOption();
+    void SetCopyToClipboard(bool on);
     void CheckForUpdate();
     void OfferUpdate(const core::update::Release& release);
     void StartUpdate(const core::update::Release& release);
@@ -237,6 +239,7 @@ private:
     ui::Label* titleText_ = nullptr;
     ui::TextButton* menuButton_ = nullptr;
     ui::CheckBox* autoUpdate_ = nullptr;
+    ui::CheckBox* copyToClipboard_ = nullptr;
     ui::CaptionButton *minimizeButton_ = nullptr, *maximizeButton_ = nullptr, *closeButton_ = nullptr;
     ui::Label* infoText_ = nullptr;
     ui::TextButton* openButton_ = nullptr;

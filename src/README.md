@@ -39,6 +39,7 @@ several times longer than the ones right after it.
 | `app/preview_view.cpp` | The picture in the START and END columns, and the crop box on it |
 | `app/quick_compress.cpp` | "Compress with Clip Fitter" |
 | `app/dialog.cpp`, `file_dialogs.cpp` | The app's message boxes; Windows' file dialogs |
+| `app/clipboard.cpp` | Copies the finished file to the clipboard, ready to paste |
 | `core/video_info.cpp` | Streams, frame timestamps and keyframes of a file |
 | `core/crop.cpp` | The crop box: the common shapes, and what dragging does to it |
 | `core/encoder.cpp` | Bitrate planning, ffmpeg arguments, encoding with retries until it fits |

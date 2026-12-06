@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app/clipboard.h"
 #include "app/dialog.h"
 #include "app/file_dialogs.h"
 #include "app/main_window.h"
@@ -81,6 +82,22 @@ void MainWindow::CheckEncoder() {
             UpdateEstimate();
         });
     });
+}
+
+void MainWindow::BuildCopyOption() {
+    copyToClipboard_ = Add<ui::CheckBox>(L"Copy to clipboard");
+    copyToClipboard_->compact = true;
+    copyToClipboard_->SetChecked(core::Settings::Load().copyToClipboard);
+    copyToClipboard_->onToggle = [this](bool on) { SetCopyToClipboard(on); };
+    copyToClipboard_->tooltip = L"Put each finished copy on the clipboard, ready to paste in a chat";
+}
+
+void MainWindow::SetCopyToClipboard(bool on) {
+    copyToClipboard_->SetChecked(on);
+    core::Settings settings = core::Settings::Load();
+    if (settings.copyToClipboard == on) return;
+    settings.copyToClipboard = on;
+    settings.Save();
 }
 
 // The size limit from the last run, if it is still a usable number.
@@ -214,7 +231,9 @@ void MainWindow::FinishEncoding() {
         Say(L"cancelled: no file was written");
     } else if (done->error.empty()) {
         progress_->SetValue(1);
-        Say(core::Format(L"done: %.2f MB -> %ls", done->size / (double)core::kMB, core::FileName(done->output).c_str()),
+        const bool copied = copyToClipboard_->Checked() && CopyFileToClipboard(Handle(), done->output);
+        Say(core::Format(L"done: %.2f MB -> %ls%ls", done->size / (double)core::kMB, core::FileName(done->output).c_str(),
+                         copied ? L"  (copied to the clipboard)" : L""),
             ui::palette::Bright);
         outputChosen_ = false;
         pathField_->SetText(DefaultOutput());

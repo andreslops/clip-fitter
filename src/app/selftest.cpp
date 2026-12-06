@@ -442,6 +442,14 @@ private:
               L"unticked, auto-update stays off when the size limit is saved");
         window_.autoUpdate_->onClick();
         Check(core::Settings::Load().autoUpdate, L"ticked again, it is on");
+        Check(window_.copyToClipboard_->Checked() && core::Settings::Load().copyToClipboard,
+              L"copying to the clipboard is on by default");
+        window_.copyToClipboard_->onClick();
+        Check(!window_.copyToClipboard_->Checked() && !core::Settings::Load().copyToClipboard &&
+                  core::Settings::Load().autoUpdate,
+              L"unticked, the clipboard copy is off and auto-update is untouched");
+        window_.copyToClipboard_->onClick();
+        Check(core::Settings::Load().copyToClipboard, L"ticked again, the clipboard copy is on");
         Pick(0);
         Check(window_.mixToggle_->Checked() && window_.audio_.mix, L"mixing is on by default");
     }

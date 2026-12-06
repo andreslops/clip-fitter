@@ -126,6 +126,7 @@ void MainWindow::BuildStatus() {
         else CancelEncoding();
     };
     BuildUpdateOption();
+    BuildCopyOption();
     menuButton_ = Add<ui::TextButton>(L"Add to right-click menu", ui::TextButton::Style::Small);
     menuButton_->onClick = [this] { AddToMenu(); };
     menuButton_->tooltipWhenDisabled = true;
@@ -190,7 +191,9 @@ void MainWindow::LayOutStatus() {
     menuButton_->SetBounds({Width() - kMargin + 4 - menu, top + 7, menu, 30});
     const float update = autoUpdate_->Width();
     autoUpdate_->SetBounds({menuButton_->Bounds().x - 20 - update, top + 7, update, 30});
-    float right = autoUpdate_->Bounds().x - 20;
+    const float copy = copyToClipboard_->Width();
+    copyToClipboard_->SetBounds({autoUpdate_->Bounds().x - 20 - copy, top + 7, copy, 30});
+    float right = copyToClipboard_->Bounds().x - 20;
     const bool working = encoding_ != nullptr || updating_ != nullptr;
     progress_->SetVisible(working);
     cancelButton_->SetVisible(working);

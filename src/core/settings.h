@@ -8,6 +8,7 @@ namespace core {
 struct Settings {
     std::wstring sizeLimit = L"20";         // as typed in the OUTPUT column, in MB
     bool autoUpdate = true;                 // look for a new version when the app starts
+    bool copyToClipboard = true;            // put each finished copy on the clipboard
 
     static std::wstring& FilePath();        // the self-test points this at a scratch file
     static Settings Load();
