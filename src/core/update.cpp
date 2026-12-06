@@ -85,12 +85,33 @@ std::vector<long> Numbers(const std::wstring& version) {
     return numbers;
 }
 
+// The release's description as plain lines: GitHub's Markdown marks are left out, and a very long
+// text is cut.
+std::wstring PlainNotes(std::wstring text) {
+    constexpr size_t kLongest = 3000;
+    std::wstring plain;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == L'\r') continue;
+        if (text[i] == L'*' || text[i] == L'`') continue;
+        // Heading marks at the start of a line.
+        if (text[i] == L'#' && (plain.empty() || plain.back() == L'\n')) {
+            while (i + 1 < text.size() && (text[i + 1] == L'#' || text[i + 1] == L' ')) ++i;
+            continue;
+        }
+        plain += text[i];
+    }
+    plain = Trim(plain);
+    if (plain.size() > kLongest) plain = Trim(plain.substr(0, kLongest)) + L"...";
+    return plain;
+}
+
 // GitHub's description of a release, if it is of a newer version and complete.
 std::optional<Release> Read(const std::wstring& text) {
     const std::optional<Json> json = Json::Parse(text);
     if (!json) return std::nullopt;
     Release release;
     release.version = json->Text(L"tag_name");
+    release.notes = PlainNotes(json->Text(L"body"));
     if (!release.version.empty() && (release.version[0] == L'v' || release.version[0] == L'V'))
         release.version.erase(0, 1);
     const std::vector<long> offered = Numbers(release.version);

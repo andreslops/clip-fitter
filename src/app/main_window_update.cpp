@@ -94,9 +94,9 @@ void MainWindow::OfferUpdate(const core::update::Release& release) {
     }
     HideTooltip();
     bool keepChecking = true;
-    const bool update = AskToUpdate(
-        Handle(), L"Clip Fitter " + release.version + L" is available. You have " + L"" VERSION_TEXT + L".",
-        keepChecking);
+    std::wstring message = L"Clip Fitter " + release.version + L" is available. You have " + L"" VERSION_TEXT + L".";
+    if (!release.notes.empty()) message += L"\n\n" + release.notes;
+    const bool update = AskToUpdate(Handle(), message, keepChecking);
     if (!Alive()) return;
     SetAutoUpdate(keepChecking);
     if (update) StartUpdate(release);

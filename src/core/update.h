@@ -17,6 +17,7 @@ struct Release {
     std::wstring address;               // of the zip
     std::wstring sha256;                // of the zip, in hex
     long long size = 0;                 // of the zip
+    std::wstring notes;                 // what the release says is new, as plain text; may be empty
 };
 
 // Where the latest release is described. The self-test empties it.
