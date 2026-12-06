@@ -52,6 +52,7 @@ public:
     // pixels. Show() then puts it on screen already drawn.
     bool Create(const WindowOptions& options, float width, float height, int left, int top);
     void Show(bool activate = true);
+    void ShowMaximized() { startMaximized_ = true; }    // before Show(): it opens maximized
     void Close();                       // asks, like the close button
     void Destroy();
     bool Alive() const { return hwnd_ != nullptr; }
@@ -157,7 +158,8 @@ private:
     float scale_ = 1, width_ = 0, height_ = 0;
     int pixelWidth_ = 0, pixelHeight_ = 0;
     bool borderless_ = false, active_ = false, trackingLeave_ = false;
-    bool shown_ = false;            // laid out from Show() on, when the widgets exist
+    bool startMaximized_ = false;
+    bool shown_ = false;           // laid out from Show() on, when the widgets exist
 
     ComPtr<IDXGISwapChain2> chain_;
     ComPtr<ID2D1DeviceContext> context_;

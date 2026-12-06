@@ -450,6 +450,18 @@ private:
               L"unticked, the clipboard copy is off and auto-update is untouched");
         window_.copyToClipboard_->onClick();
         Check(core::Settings::Load().copyToClipboard, L"ticked again, the clipboard copy is on");
+        Check(!core::Settings::Load().window, L"no window place is stored before the first close");
+        {
+            core::Settings settings = core::Settings::Load();
+            settings.window = core::WindowPlace{-1920, 40, 1072, 820, true};
+            settings.Save();
+            const core::Settings back = core::Settings::Load();
+            Check(back.window && back.window->left == -1920 && back.window->top == 40 && back.window->width == 1072 &&
+                      back.window->height == 820 && back.window->maximized && back.sizeLimit == L"15",
+                  L"the window's place is stored, and the other settings with it");
+            settings.window.reset();
+            settings.Save();
+        }
         Pick(0);
         Check(window_.mixToggle_->Checked() && window_.audio_.mix, L"mixing is on by default");
     }

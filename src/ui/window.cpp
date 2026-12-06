@@ -286,7 +286,7 @@ void Window::Show(bool activate) {
     Layout();
     Invalidate();
     DrawNow();                  // so the window appears already finished
-    ShowWindow(hwnd_, activate ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE);
+    ShowWindow(hwnd_, !activate ? SW_SHOWNOACTIVATE : startMaximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
     if (activate) SetForegroundWindow(hwnd_);
     if (TestPlacement().topmost)
         SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);

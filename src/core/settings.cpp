@@ -37,6 +37,12 @@ Settings Settings::Load() {
         settings.sizeLimit = limit->text;
     if (json->Text(L"AutoUpdate") == L"false") settings.autoUpdate = false;
     if (json->Text(L"CopyToClipboard") == L"false") settings.copyToClipboard = false;
+    if (const Json* place = json->Find(L"Window"); place && place->kind == Json::Kind::Object) {
+        auto number = [place](const wchar_t* name) { return (int)wcstol(place->Text(name).c_str(), nullptr, 10); };
+        WindowPlace window{number(L"Left"), number(L"Top"), number(L"Width"), number(L"Height"),
+                           place->Text(L"Maximized") == L"true"};
+        if (window.width > 0 && window.height > 0) settings.window = window;
+    }
     return settings;
 }
 
@@ -44,9 +50,14 @@ void Settings::Save() const {
     CreateDirectoryW(Folder(FilePath()).c_str(), nullptr);
     HANDLE file = CreateFileW(FilePath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
+    std::wstring window;
+    if (this->window)
+        window = Format(L",\r\n  \"Window\": { \"Left\": %d, \"Top\": %d, \"Width\": %d, \"Height\": %d, \"Maximized\": %ls }",
+                        this->window->left, this->window->top, this->window->width, this->window->height,
+                        this->window->maximized ? L"true" : L"false");
     const std::string text = Utf8(L"{\r\n  \"SizeLimit\": \"" + JsonEscape(sizeLimit) + L"\",\r\n  \"AutoUpdate\": " +
                                   (autoUpdate ? L"true" : L"false") + L",\r\n  \"CopyToClipboard\": " +
-                                  (copyToClipboard ? L"true" : L"false") + L"\r\n}");
+                                  (copyToClipboard ? L"true" : L"false") + window + L"\r\n}");
     DWORD written = 0;
     WriteFile(file, text.data(), (DWORD)text.size(), &written, nullptr);
     CloseHandle(file);

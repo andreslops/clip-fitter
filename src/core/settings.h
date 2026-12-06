@@ -1,7 +1,14 @@
 #pragma once
+#include <optional>
 #include <string>
 
 namespace core {
+
+// Where the main window was when it closed: on the screen, in pixels, as it is when not maximized.
+struct WindowPlace {
+    int left = 0, top = 0, width = 0, height = 0;
+    bool maximized = false;
+};
 
 // What the app remembers between runs, kept as JSON in %APPDATA%\ClipFitter\settings.json.
 // A missing or damaged file just means the defaults.
@@ -9,6 +16,7 @@ struct Settings {
     std::wstring sizeLimit = L"20";         // as typed in the OUTPUT column, in MB
     bool autoUpdate = true;                 // look for a new version when the app starts
     bool copyToClipboard = true;            // put each finished copy on the clipboard
+    std::optional<WindowPlace> window;      // none until the window has been closed once
 
     static std::wstring& FilePath();        // the self-test points this at a scratch file
     static Settings Load();

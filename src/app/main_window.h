@@ -184,6 +184,7 @@ private:
     void CheckEncoder();
     void RestoreSizeLimit();
     void SaveSizeLimit();
+    void SaveWindowPlace();
     long long TargetBytes() const;          // 0 while the field holds no usable number
     void UpdateEstimate();
     std::wstring DefaultOutput() const;

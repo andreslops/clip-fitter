@@ -8,6 +8,7 @@
 #include "app/dialog.h"
 #include "app/file_dialogs.h"
 #include "app/player_window.h"
+#include "core/settings.h"
 #include "core/shell_menu.h"
 #include "media/preview_engine.h"
 
@@ -32,6 +33,25 @@ float ScaleAt(const RECT& area) {
     UINT x = 96, y = 96;
     GetDpiForMonitor(MonitorFromPoint(centre, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &x, &y);
     return x / 96.f;
+}
+
+// Where the window was when it last closed, if that is still on a screen: moved and cut down
+// so that it fits that screen's work area.
+std::optional<core::WindowPlace> SavedPlace() {
+    if (ui::TestPlacement().workArea) return std::nullopt;
+    std::optional<core::WindowPlace> place = core::Settings::Load().window;
+    if (!place) return std::nullopt;
+    RECT rect{place->left, place->top, place->left + place->width, place->top + place->height};
+    MONITORINFO monitor{sizeof monitor};
+    if (!GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONULL), &monitor)) return std::nullopt;
+    const RECT& work = monitor.rcWork;
+    const float scale = ScaleAt(rect);
+    const int workWidth = work.right - work.left, workHeight = work.bottom - work.top;
+    place->width = std::clamp(place->width, std::min((int)(kMinWidth * scale), workWidth), workWidth);
+    place->height = std::clamp(place->height, std::min((int)(kMinHeight * scale), workHeight), workHeight);
+    place->left = std::clamp(place->left, (int)work.left, (int)work.right - place->width);
+    place->top = std::clamp(place->top, (int)work.top, (int)work.bottom - place->height);
+    return place;
 }
 
 std::wstring SystemMessage(DWORD error) {
@@ -60,8 +80,18 @@ bool MainWindow::Open() {
     const float scale = ScaleAt(area);
     // No larger than the screen.
     const float screenWidth = (area.right - area.left) / scale, screenHeight = (area.bottom - area.top) / scale;
-    const float width = std::min(kDefaultWidth, screenWidth), height = std::min(kDefaultHeight, screenHeight);
-    const int left = area.left + std::max(0, (int)(area.right - area.left) - (int)std::lround(width * scale)) / 2;
+    float width = std::min(kDefaultWidth, screenWidth), height = std::min(kDefaultHeight, screenHeight);
+    int left = area.left + std::max(0, (int)(area.right - area.left) - (int)std::lround(width * scale)) / 2;
+    int top = area.top;
+    // Where it was the last time, if there is such a place.
+    const std::optional<core::WindowPlace> saved = SavedPlace();
+    if (saved) {
+        const float savedScale = ScaleAt({saved->left, saved->top, saved->left + saved->width, saved->top + saved->height});
+        width = saved->width / savedScale;
+        height = saved->height / savedScale;
+        left = saved->left;
+        top = saved->top;
+    }
 
     ui::WindowOptions options;
     options.title = L"Clip Fitter";
@@ -69,7 +99,8 @@ bool MainWindow::Open() {
     options.resizeBorder = kResizeBorder;
     options.minWidth = std::min(kMinWidth, screenWidth);
     options.minHeight = std::min(kMinHeight, screenHeight);
-    if (!Create(options, width, height, left, area.top)) return false;
+    if (!Create(options, width, height, left, top)) return false;
+    if (saved && saved->maximized) ShowMaximized();
 
     BuildHeader();
     BuildCards();
@@ -363,7 +394,24 @@ bool MainWindow::CanClose() {
     return true;
 }
 
+// Remembers the window's place for next time: where it is when not maximized, and whether it is.
+void MainWindow::SaveWindowPlace() {
+    WINDOWPLACEMENT placement{sizeof placement};
+    MONITORINFO monitor{sizeof monitor};
+    if (!GetWindowPlacement(Handle(), &placement) ||
+        !GetMonitorInfoW(MonitorFromWindow(Handle(), MONITOR_DEFAULTTONEAREST), &monitor))
+        return;
+    // The placement is in work-area coordinates, which differ from the screen's by the taskbar.
+    RECT rect = placement.rcNormalPosition;
+    OffsetRect(&rect, monitor.rcWork.left - monitor.rcMonitor.left, monitor.rcWork.top - monitor.rcMonitor.top);
+    core::Settings settings = core::Settings::Load();
+    settings.window = core::WindowPlace{rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+                                        placement.showCmd == SW_SHOWMAXIMIZED || (placement.flags & WPF_RESTORETOMAXIMIZED) != 0};
+    settings.Save();
+}
+
 void MainWindow::Destroyed() {
+    SaveWindowPlace();
     SaveSizeLimit();
     encoding_.reset();              // waits for a cancelled encode to stop
     updating_.reset();              // and for an update to stop, or finish replacing files
