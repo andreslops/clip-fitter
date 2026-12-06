@@ -11,6 +11,7 @@ namespace {
 
 constexpr float kLinkPadding = 4;
 constexpr float kMainPadding = 20;
+constexpr float kChoicePadding = 12;
 constexpr float kHandleRadius = 6;
 constexpr float kValueGap = 10, kValueWidth = 44;       // a percentage beside a bar
 constexpr float kBoxSize = 16, kSwitchWidth = 42, kSwitchHeight = 24, kLabelGap = 10;
@@ -144,6 +145,28 @@ void TextButton::Paint(Painter& painter) {
         painter.Border(r, !Enabled() ? palette::Line : hovered ? palette::Dim : palette::Outline, 1, 8);
     } else if (hovered && Pressed()) {
         text = palette::Text;
+    }
+    painter.Text(label_, font, std::floor(r.x + (r.w - TextWidth(label_, font)) / 2), Centred(font, r.y, r.h), text);
+}
+
+void ChoiceButton::SetChosen(bool chosen) {
+    if (chosen == chosen_) return;
+    chosen_ = chosen;
+    Invalidate();
+}
+
+// Measured in the heavier weight, so that choosing one moves nothing.
+float ChoiceButton::Width() const {
+    return std::ceil(TextWidth(label_, {kBodySize, DWRITE_FONT_WEIGHT_SEMI_BOLD})) + 2 * kChoicePadding;
+}
+
+void ChoiceButton::Paint(Painter& painter) {
+    const Rect& r = Bounds();
+    const Font font{kBodySize, chosen_ ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL};
+    Color text = !Enabled() ? palette::Disabled : Hovered() || chosen_ ? palette::Bright : palette::Dim;
+    if (chosen_) {
+        if (Enabled()) painter.FillRounded(r, 8, palette::Raised);
+        painter.Border(r, Enabled() ? palette::Outline : palette::Line, 1, 8);
     }
     painter.Text(label_, font, std::floor(r.x + (r.w - TextWidth(label_, font)) / 2), Centred(font, r.y, r.h), text);
 }

@@ -90,8 +90,6 @@ constexpr int kVolumeDelay = 350, kVolumeRetry = 200;
 constexpr int kHideAfter = 2500, kHideRetry = 1000;
 constexpr int kResizeDelay = 150;
 
-bool Rotated(const core::Video& video) { return video.rotation == 90 || video.rotation == 270; }
-
 }  // namespace
 
 // ---- opening and closing
@@ -106,8 +104,9 @@ PlayerWindow::~PlayerWindow() {
 // Opens at about the video's size, at most 960x540, centred near the top of the screen.
 bool PlayerWindow::Open() {
     const core::Video& video = *main_.Video();
-    const double videoWidth = Rotated(video) ? video.height : video.width;
-    const double videoHeight = Rotated(video) ? video.width : video.height;
+    const core::Crop crop = main_.ActiveCrop();
+    const double videoWidth = crop.Empty() ? video.ShownWidth() : crop.width;
+    const double videoHeight = crop.Empty() ? video.ShownHeight() : crop.height;
 
     const RECT area = ui::WorkAreaOf(nullptr);
     const POINT centre{(area.left + area.right) / 2, (area.top + area.bottom) / 2};
@@ -119,7 +118,7 @@ bool PlayerWindow::Open() {
     const double zoom = std::min(1.0, std::min(std::min(960.0, areaWidth - 120) / videoWidth,
                                                std::min(540.0, areaHeight - 280) / videoHeight));
     const float width = std::round((float)std::max(videoWidth * zoom, kDefaultWidth)) + 2;
-    const float height = std::round((float)(videoHeight * zoom)) + kControls + kTitleBar + 2;
+    const float height = std::max(kMinHeight, std::round((float)(videoHeight * zoom)) + kControls + kTitleBar + 2);
     const int left = area.left + std::max(0, (int)((area.right - area.left) - std::lround(width * scale))) / 2;
 
     ui::WindowOptions options;
@@ -324,8 +323,9 @@ std::optional<PlayerWindow::Wanted> PlayerWindow::WhatIsWanted() const {
     if (!job) return std::nullopt;
     const core::BitratePlan plan = core::PlanBitrate(*job);
     return Wanted{*job,
-                  core::Format(L"%p|%d|%d|%lld|%d|%d|%d", job->video.get(), job->first, job->last, job->targetBytes,
-                               plan.video, plan.audioEach, job->audio.OutputTracks()),
+                  core::Format(L"%p|%d|%d|%lld|%d|%d|%d|%d,%d,%d,%d", job->video.get(), job->first, job->last,
+                               job->targetBytes, plan.video, plan.audioEach, job->audio.OutputTracks(), job->crop.x,
+                               job->crop.y, job->crop.width, job->crop.height),
                   job->audio.Key()};
 }
 

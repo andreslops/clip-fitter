@@ -26,6 +26,7 @@ struct Step {
 // The main window. Its code is split by topic:
 //   main_window.cpp             title bar, header, layout, opening videos
 //   main_window_selection.cpp   start and end frames, previews, timeline, arrow keys
+//   main_window_crop.cpp        the crop box and its shapes
 //   main_window_audio.cpp       the audio track list
 //   main_window_output.cpp      size limit, file name, encoding, the preview player
 //   main_window_update.cpp      the auto-update option and installing a new version
@@ -42,6 +43,8 @@ public:
     const core::VideoPtr& Video() const { return video_; }
     // What would be encoded right now, or nothing without a video or a size limit.
     std::optional<core::EncodeJob> CurrentJob() const;
+    // The part of the picture to keep; empty keeps all of it.
+    core::Crop ActiveCrop() const;
     double Master() const { return audio_.master; }
     int AudioTracks() const { return audio_.TrackCount(); }
     // Sets the master volume from the player, keeping this slider in step.
@@ -106,6 +109,8 @@ private:
     enum class UpdateResult { Installed, Cancelled, Failed };
 
     static constexpr int kVisibleTracks = 3;        // more than this scrolls
+    // The choices of the CROP row: these two, then core::kAspectRatios.
+    static constexpr int kCropOff = 0, kCropFree = 1, kCropFirstRatio = 2;
 
     // ---- frame and layout
     float ListHeight() const;
@@ -141,6 +146,16 @@ private:
     SIZE PreviewPixels() const;             // the size the pictures are shown at
     void RefitPreviews();
     void ShowPreview(int side, int frame);
+
+    // ---- crop
+    void BuildCrop();
+    void LayOutCrop(const ui::Rect& area);
+    void ChooseCrop(int choice);
+    void CropDragged(const core::DraggedCrop& dragged, bool resized);
+    void PlaceCrop(const core::Crop& box);
+    void ScrollCrop(int delta);             // the mouse wheel over the box
+    void ApplyTypedCropSize();
+    void ShowCrop();
 
     // ---- update
     void BuildUpdateOption();
@@ -195,6 +210,16 @@ private:
     int dragging_ = -1;             // the timeline handle being dragged
     std::unique_ptr<media::PreviewEngine> previews_;
 
+    // Crop.
+    int cropChoice_ = kCropOff;
+    core::Crop crop_;               // in the video's pixels as displayed
+    // The box as last chosen, dragged or typed, and how much the wheel has scaled it since.
+    // Scaling that one, not the last result, keeps rounding from creeping in.
+    core::Crop placedCrop_;
+    double cropScale_ = 1;
+    // Text each size box was last filled with, to tell typing from what we put there.
+    std::wstring shownCropWidth_, shownCropHeight_;
+
     // Audio.
     core::AudioMix audio_;
     std::vector<TrackRow> tracks_;
@@ -219,6 +244,9 @@ private:
     ui::ProgressBar* progress_ = nullptr;
     ui::TextButton *playButton_ = nullptr, *cancelButton_ = nullptr, *createButton_ = nullptr;
     Card cards_[2];
+    ui::Label *cropTitle_ = nullptr, *cropBy_ = nullptr;
+    ui::TextField *cropWidth_ = nullptr, *cropHeight_ = nullptr;
+    std::vector<ui::ChoiceButton*> cropChoices_;
     ui::Label *trimTitle_ = nullptr, *selectionText_ = nullptr;
     ui::Timeline* timeline_ = nullptr;
     ui::Label *audioTitle_ = nullptr, *noTracks_ = nullptr, *masterLabel_ = nullptr;

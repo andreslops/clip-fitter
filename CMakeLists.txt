@@ -23,6 +23,7 @@ add_executable(ClipFitter WIN32
   src/app/main_window.cpp
   src/app/main_window_selection.cpp
   src/app/main_window_audio.cpp
+  src/app/main_window_crop.cpp
   src/app/main_window_output.cpp
   src/app/main_window_update.cpp
   src/app/player_window.cpp
@@ -34,6 +35,7 @@ add_executable(ClipFitter WIN32
   src/core/util.cpp
   src/core/process.cpp
   src/core/video_info.cpp
+  src/core/crop.cpp
   src/core/encoder.cpp
   src/core/settings.cpp
   src/core/shell_menu.cpp

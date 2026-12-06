@@ -14,16 +14,16 @@
 namespace app {
 namespace {
 
-// The layout, in DIPs: a header, the START and END columns side by side, the trim bar, the
-// AUDIO and OUTPUT columns, and a status line. The columns share the width; the previews take
+// The layout, in DIPs: a header, the START and END columns side by side, the CROP row, the trim
+// bar, the AUDIO and OUTPUT columns, and a status line. The columns share the width; the previews take
 // the height that is left, up to 16:9.
 constexpr float kMargin = 40, kColumnGap = 32;
-constexpr float kDefaultWidth = 1072, kDefaultHeight = 780;
-constexpr float kMinWidth = 1000, kMinHeight = 692;
+constexpr float kDefaultWidth = 1072, kDefaultHeight = 820;
+constexpr float kMinWidth = 1000, kMinHeight = 732;
 constexpr float kRowUnderPreview = 456;         // the narrowest that fits the fields and step buttons
 constexpr float kMinPreviewHeight = 150;
 constexpr float kHeaderBottom = 78, kInfoTop = 82, kCardsTop = 122;
-constexpr float kHeightButPreview = 510;        // the window's height without its previews
+constexpr float kHeightButPreview = 550;        // the window's height without its previews
 constexpr float kTextHeight = 18;
 constexpr int kResizeBorder = 6;
 
@@ -76,6 +76,7 @@ bool MainWindow::Open() {
     BuildSelection();
     BuildAudio();
     BuildOutput();
+    BuildCrop();                // after OUTPUT, whose estimate it updates
     BuildStatus();
     SetInfo();
     ShowMenuState();
@@ -159,9 +160,10 @@ void MainWindow::Layout() {
     LayOutCard(0, {kMargin, kCardsTop, previewWidth_, cardsHeight});
     LayOutCard(1, {kMargin + previewWidth_ + kColumnGap, kCardsTop, previewWidth_, cardsHeight});
 
-    // ---- trim
-    const float trim = kCardsTop + cardsHeight + 24;
+    // ---- crop and trim
     const float content = 2 * previewWidth_ + kColumnGap;
+    LayOutCrop({kMargin, kCardsTop + cardsHeight + 13, content, 30});
+    const float trim = kCardsTop + cardsHeight + 64;
     trimTitle_->SetBounds({kMargin, trim, std::ceil(trimTitle_->Width()), kTextHeight});
     selectionText_->SetBounds({kMargin + content / 2, trim, content / 2, kTextHeight});
     timeline_->SetBounds({kMargin, trim + 26, content, ui::Timeline::kHeight});
@@ -253,6 +255,10 @@ void MainWindow::SetReady() {
         card.frameField->SetEnabled(ready);
         card.timeField->SetEnabled(ready);
     }
+    for (ui::ChoiceButton* choice : cropChoices_) choice->SetEnabled(ready);
+    for (Card& card : cards_) card.preview->SetCropLocked(!ready);
+    cropWidth_->SetEnabled(ready);
+    cropHeight_->SetEnabled(ready);
     sizeField_->SetEnabled(!busy);
     pathField_->SetEnabled(ready);
     SetAudioReady(ready);
@@ -312,6 +318,8 @@ void MainWindow::ShowVideo(core::VideoPtr video) {
     StartPreviews();
     frames_[0] = 0;
     frames_[1] = video_->Count() - 1;
+    cropChoice_ = kCropOff;         // a box drawn for one video means nothing on another
+    PlaceCrop({});
     outputChosen_ = false;
     progress_->SetValue(0);
     ShowTracks();
@@ -320,6 +328,7 @@ void MainWindow::ShowVideo(core::VideoPtr video) {
     pathField_->SetText(DefaultOutput());
     Refresh(0);
     Refresh(1);
+    ShowCrop();
     Layout();                   // the new track rows
     if (video_->hdr) Say(L"HDR source: the H.264 copy may look washed out", ui::palette::Bright);
     else Say(L"ready");
@@ -334,7 +343,13 @@ bool MainWindow::KeyDown(const ui::KeyEvent& event) {
     return true;
 }
 
+// Over the crop box the wheel resizes it; over the track list it scrolls.
 void MainWindow::Wheel(int delta, float x, float y) {
+    for (const Card& card : cards_) {
+        if (!card.preview->InCrop(x, y)) continue;
+        if (!PressedWidget()) ScrollCrop(delta);        // not in the middle of a drag
+        return;
+    }
     if (trackList_.Contains(x, y)) ScrollTracks(trackScroll_ - delta / (float)WHEEL_DELTA * 40);
 }
 

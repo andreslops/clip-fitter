@@ -63,6 +63,21 @@ private:
     Style style_;
 };
 
+// One of a row of choices: the chosen one is outlined.
+class ChoiceButton : public Clickable {
+public:
+    explicit ChoiceButton(std::wstring label) : label_(std::move(label)) {}
+    bool Chosen() const { return chosen_; }
+    void SetChosen(bool chosen);
+    float Width() const;
+    static constexpr float kHeight = 28;
+    void Paint(Painter& painter) override;
+
+private:
+    std::wstring label_;
+    bool chosen_ = false;
+};
+
 // The preview player's controls. Icons are drawn on a 16 x 16 grid.
 enum class Icon { Play, Pause, Start, BackFrame, NextFrame, Fullscreen, ExitFullscreen };
 

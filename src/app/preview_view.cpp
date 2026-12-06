@@ -9,13 +9,20 @@ namespace {
 
 const ui::Font kCaption{ui::kSmallSize};
 const ui::Font kMessage{};
+const wchar_t* const kTooltip = L"Click, then use the Left and Right arrow keys to move this end frame by frame";
+
+// The crop box, in DIPs.
+constexpr float kGripReach = 8;             // how near an edge or corner still takes hold of it
+constexpr float kSnapReach = 7;             // how near a shape or the middle snaps to it
+constexpr float kCornerLength = 16, kSideLength = 20, kHandleWidth = 3;
+constexpr float kSideHandleRoom = 60;       // shorter sides have corner handles only
 
 }  // namespace
 
 PreviewView::PreviewView(int side) : side_(side) {
     cursor = ui::Cursor::Hand;
     focusable = true;
-    tooltip = L"Click, then use the Left and Right arrow keys to move this end frame by frame";
+    tooltip = kTooltip;
 }
 
 PreviewView::~PreviewView() { DropLayer(); }
@@ -130,6 +137,108 @@ void PreviewView::Present() {
     Invalidate();
 }
 
+// ---- the crop box
+
+void PreviewView::SetCrop(const core::Crop& crop, int frameWidth, int frameHeight) {
+    if (crop == crop_ && frameWidth == frameWidth_ && frameHeight == frameHeight_) return;
+    crop_ = crop;
+    frameWidth_ = frameWidth;
+    frameHeight_ = frameHeight;
+    if (crop_.Empty()) drag_.reset();
+    // The tooltip would cover the box being dragged.
+    tooltip = crop_.Empty() ? kTooltip : L"";
+    Invalidate();
+}
+
+ui::Rect PreviewView::CropRect() const {
+    if (crop_.Empty() || !visible_ || frameWidth_ <= 0 || frameHeight_ <= 0) return {};
+    const ui::Rect picture = PictureRect();
+    const float scale = window_->Scale();
+    // On whole pixels, so that its lines stay sharp.
+    auto snap = [scale](float value) { return std::round(value * scale) / scale; };
+    const float left = snap(picture.x + picture.w * crop_.x / frameWidth_);
+    const float top = snap(picture.y + picture.h * crop_.y / frameHeight_);
+    const float right = snap(picture.x + picture.w * (crop_.x + crop_.width) / frameWidth_);
+    const float bottom = snap(picture.y + picture.h * (crop_.y + crop_.height) / frameHeight_);
+    return {left, top, right - left, bottom - top};
+}
+
+std::optional<core::CropGrip> PreviewView::GripAt(float x, float y) const {
+    const ui::Rect box = CropRect();
+    if (box.Empty() || cropLocked_ || !box.Inflated(kGripReach).Contains(x, y)) return std::nullopt;
+    // Which edge is within reach along one axis; the nearer one of a very small box.
+    auto edge = [](float at, float low, float high) {
+        const float toLow = std::fabs(at - low), toHigh = std::fabs(at - high);
+        if (std::min(toLow, toHigh) > kGripReach) return 0;
+        return toLow < toHigh ? -1 : 1;
+    };
+    const core::CropGrip grip{edge(x, box.x, box.Right()), edge(y, box.y, box.Bottom())};
+    // A box around everything has nowhere to move to.
+    if (grip.Moves() && crop_ == core::WholeFrame(frameWidth_, frameHeight_)) return std::nullopt;
+    return grip;
+}
+
+ui::Cursor PreviewView::CursorAt(float x, float y) const {
+    const std::optional<core::CropGrip> grip = drag_ ? drag_->grip : GripAt(x, y);
+    if (!grip) return cursor;
+    if (grip->Moves()) return ui::Cursor::Move;
+    if (!grip->vertical) return ui::Cursor::SizeAcross;
+    if (!grip->horizontal) return ui::Cursor::SizeDown;
+    return grip->horizontal == grip->vertical ? ui::Cursor::SizeFalling : ui::Cursor::SizeRising;
+}
+
+void PreviewView::MouseDown(const ui::MouseEvent& event) {
+    drag_.reset();
+    if (const std::optional<core::CropGrip> grip = GripAt(event.x, event.y))
+        drag_ = Drag{*grip, crop_, event.x, event.y};
+    if (onPick) onPick();
+}
+
+void PreviewView::MouseDrag(const ui::MouseEvent& event) {
+    if (!drag_ || cropLocked_ || !onCrop) return;
+    const ui::Rect picture = PictureRect();
+    if (picture.Empty()) return;
+    const double pixels = frameWidth_ / (double)picture.w;          // video pixels per DIP
+    onCrop(core::DragCrop(drag_->start, drag_->grip, (event.x - drag_->x) * pixels, (event.y - drag_->y) * pixels,
+                          kSnapReach * pixels, frameWidth_, frameHeight_),
+           !drag_->grip.Moves());
+}
+
+void PreviewView::ShadeOutsideCrop(ui::Painter& painter) const {
+    const ui::Rect box = CropRect();
+    if (box.Empty()) return;
+    const ui::Rect picture = PictureRect();
+    const ui::Color shade = ui::Rgb(0x000000, 0.64f);
+    painter.Fill({picture.x, picture.y, picture.w, box.y - picture.y}, shade);
+    painter.Fill({picture.x, box.Bottom(), picture.w, picture.Bottom() - box.Bottom()}, shade);
+    painter.Fill({picture.x, box.y, box.x - picture.x, box.h}, shade);
+    painter.Fill({box.Right(), box.y, picture.Right() - box.Right(), box.h}, shade);
+}
+
+// A thin frame, with a heavier handle at each corner and in the middle of each side.
+void PreviewView::PaintCropBox(ui::Painter& painter) const {
+    const ui::Rect box = CropRect();
+    if (box.Empty()) return;
+    painter.Border(box, ui::Rgb(0xffffff, 0.85f));
+    const ui::Color handle = ui::palette::Bright;
+    const float across = std::min(kCornerLength, box.w / 2), down = std::min(kCornerLength, box.h / 2);
+    for (const bool right : {false, true})
+        for (const bool bottom : {false, true}) {
+            painter.Fill({right ? box.Right() - across : box.x, bottom ? box.Bottom() - kHandleWidth : box.y, across,
+                          kHandleWidth}, handle);
+            painter.Fill({right ? box.Right() - kHandleWidth : box.x, bottom ? box.Bottom() - down : box.y,
+                          kHandleWidth, down}, handle);
+        }
+    if (box.w >= kSideHandleRoom)
+        for (const float y : {box.y, box.Bottom() - kHandleWidth})
+            painter.Fill({std::floor(box.x + (box.w - kSideLength) / 2), y, kSideLength, kHandleWidth}, handle);
+    if (box.h >= kSideHandleRoom)
+        for (const float x : {box.x, box.Right() - kHandleWidth})
+            painter.Fill({x, std::floor(box.y + (box.h - kSideLength) / 2), kHandleWidth, kSideLength}, handle);
+}
+
+// ---- drawing
+
 void PreviewView::Paint(ui::Painter& painter) {
     const ui::Rect& r = Bounds();
     painter.Fill(r, ui::palette::Picture);
@@ -137,6 +246,7 @@ void PreviewView::Paint(ui::Painter& painter) {
         const ui::Rect picture = PictureRect();
         painter.Hole(picture);
         if (dimmed_) painter.Fill(picture, ui::Rgb(0x000000, 0.55f));
+        ShadeOutsideCrop(painter);
     }
     if (!message_.empty()) {
         const float width = ui::TextWidth(message_, kMessage);
@@ -144,17 +254,16 @@ void PreviewView::Paint(ui::Painter& painter) {
         painter.Text(message_, kMessage, std::floor(r.x + (r.w - width) / 2), std::floor(r.y + (r.h - height) / 2),
                      ui::palette::Faint);
     }
-    if (shownCaption_.empty()) return;
-    // The frame number and time, in the picture's corner.
-    const float width = std::min(r.w - 12, std::ceil(ui::TextWidth(shownCaption_, kCaption)) + 12);
-    const ui::Rect box{r.x + 6, r.y + 6, width, 20};
-    painter.FillRounded(box, 4, ui::Rgb(0x000000, 0.7f));
-    painter.TextTrimmed(shownCaption_, kCaption, box.x + 6, std::floor(box.y + (box.h - ui::LineHeight(kCaption)) / 2),
-                        box.w - 12, dimmed_ ? ui::palette::Dim : ui::palette::Text);
-}
-
-void PreviewView::MouseDown(const ui::MouseEvent&) {
-    if (onPick) onPick();
+    if (!shownCaption_.empty()) {
+        // The frame number and time, in the picture's corner.
+        const float width = std::min(r.w - 12, std::ceil(ui::TextWidth(shownCaption_, kCaption)) + 12);
+        const ui::Rect box{r.x + 6, r.y + 6, width, 20};
+        painter.FillRounded(box, 4, ui::Rgb(0x000000, 0.7f));
+        painter.TextTrimmed(shownCaption_, kCaption, box.x + 6,
+                            std::floor(box.y + (box.h - ui::LineHeight(kCaption)) / 2), box.w - 12,
+                            dimmed_ ? ui::palette::Dim : ui::palette::Text);
+    }
+    PaintCropBox(painter);          // above the caption, so that no handle hides behind it
 }
 
 }  // namespace app

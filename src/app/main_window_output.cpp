@@ -103,7 +103,7 @@ long long MainWindow::TargetBytes() const { return core::SizeLimitBytes(sizeFiel
 std::optional<core::EncodeJob> MainWindow::CurrentJob() const {
     const long long target = TargetBytes();
     if (!video_ || target == 0) return std::nullopt;
-    return core::EncodeJob{video_, frames_[0], frames_[1], target, audio_};
+    return core::EncodeJob{video_, frames_[0], frames_[1], target, audio_, ActiveCrop()};
 }
 
 void MainWindow::UpdateEstimate() {
@@ -123,7 +123,9 @@ void MainWindow::UpdateEstimate() {
         return;
     }
     // Bits per pixel per frame: a rough guide to how the copy will look.
-    const double quality = bps / (video_->width * (double)video_->height * video_->fps);
+    const double pixels = job->crop.Empty() ? video_->width * (double)video_->height
+                                            : job->crop.width * (double)job->crop.height;
+    const double quality = bps / (pixels * video_->fps);
     estimate_->Set(core::Format(L"video bitrate about %.2f Mbps%ls", bps / 1e6, quality < 0.04 ? L", expect blocking" : L""),
                    quality < 0.04 ? ui::palette::Bright : ui::palette::Dim);
 }

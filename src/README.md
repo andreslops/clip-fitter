@@ -34,12 +34,13 @@ several times longer than the ones right after it.
 | Folder / file | What it does |
 |---|---|
 | `app/main.cpp` | Entry point: the window, the windowless "Compress" entry, or installing an update as administrator |
-| `app/main_window*.cpp` | The main window, split by topic (selection, audio, output, update) |
+| `app/main_window*.cpp` | The main window, split by topic (selection, crop, audio, output, update) |
 | `app/player_window.cpp`, `preview_files.cpp` | The preview player and its rendered copy in a temporary folder |
-| `app/preview_view.cpp` | The picture in the START and END columns |
+| `app/preview_view.cpp` | The picture in the START and END columns, and the crop box on it |
 | `app/quick_compress.cpp` | "Compress with Clip Fitter" |
 | `app/dialog.cpp`, `file_dialogs.cpp` | The app's message boxes; Windows' file dialogs |
 | `core/video_info.cpp` | Streams, frame timestamps and keyframes of a file |
+| `core/crop.cpp` | The crop box: the common shapes, and what dragging does to it |
 | `core/encoder.cpp` | Bitrate planning, ffmpeg arguments, encoding with retries until it fits |
 | `core/audio_mix.h` | Which audio tracks are kept, their volumes, mixing |
 | `core/process.cpp` | Finding and running ffmpeg |

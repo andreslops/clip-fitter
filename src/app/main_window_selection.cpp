@@ -145,11 +145,12 @@ void MainWindow::Commit(int side, bool time) {
     }
 }
 
-// Applies anything typed in the frame and time fields but not confirmed yet.
+// Applies anything typed in the frame, time and crop size fields but not confirmed yet.
 void MainWindow::ApplyTypedFields() {
     for (int side = 0; side < 2; ++side)
         for (const bool time : {false, true})
             if (const std::optional<int> frame = Parse(side, time)) SetFrame(side, *frame);
+    ApplyTypedCropSize();
 }
 
 void MainWindow::StepBy(int side, Step step) {

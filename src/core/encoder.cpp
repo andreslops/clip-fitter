@@ -109,6 +109,9 @@ Arguments VideoArguments(const EncodeJob& job, int bps) {
         L"-ss", Format(L"%.6f", video.SeekPosition(job.first)), L"-i", video.path,
         L"-t", Format(L"%.6f", video.LengthFrom(job.first, job.last)), L"-frames:v", std::to_wstring(job.Frames()),
         L"-map", Format(L"0:%d", video.streamIndex), L"-map_chapters", L"-1"};
+    // ffmpeg turns the picture the right way up first, so the box is cut from what was shown.
+    const Crop& crop = job.crop;
+    if (!crop.Empty()) Add(arguments, {L"-vf", Format(L"crop=%d:%d:%d:%d", crop.width, crop.height, crop.x, crop.y)});
     Add(arguments, CodecArguments(VideoEncoder()));
     Add(arguments, {L"-b:v", std::to_wstring(bps), L"-pix_fmt", L"yuv420p", L"-fps_mode", L"passthrough"});
     if (VideoEncoder() != H264Encoder::X264)

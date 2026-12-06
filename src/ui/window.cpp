@@ -60,6 +60,19 @@ ComPtr<IDWriteTextLayout> TooltipLayout(const std::wstring& text, float maxWidth
 bool IsShiftDown() { return GetKeyState(VK_SHIFT) < 0; }
 bool IsCtrlDown() { return GetKeyState(VK_CONTROL) < 0; }
 
+LPCWSTR SystemCursor(Cursor cursor) {
+    switch (cursor) {
+        case Cursor::Hand: return IDC_HAND;
+        case Cursor::IBeam: return IDC_IBEAM;
+        case Cursor::Move: return IDC_SIZEALL;
+        case Cursor::SizeAcross: return IDC_SIZEWE;
+        case Cursor::SizeDown: return IDC_SIZENS;
+        case Cursor::SizeFalling: return IDC_SIZENWSE;
+        case Cursor::SizeRising: return IDC_SIZENESW;
+        default: return IDC_ARROW;
+    }
+}
+
 }  // namespace
 
 // ---- widgets
@@ -775,9 +788,9 @@ LRESULT Window::Message(UINT message, WPARAM wParam, LPARAM lParam) {
                 GetCursorPos(&point);
                 ScreenToClient(hwnd, &point);
                 Widget* widget = pressed_ ? pressed_ : WidgetAt(point.x / scale_, point.y / scale_);
-                Cursor cursor = widget && widget->enabled_ ? widget->cursor : Cursor::Arrow;
-                LPCWSTR shape = cursor == Cursor::Hand ? IDC_HAND : cursor == Cursor::IBeam ? IDC_IBEAM : IDC_ARROW;
-                SetCursor(cursor == Cursor::None ? nullptr : LoadCursorW(nullptr, shape));
+                const bool usable = widget && widget->enabled_;
+                const Cursor cursor = usable ? widget->CursorAt(point.x / scale_, point.y / scale_) : Cursor::Arrow;
+                SetCursor(cursor == Cursor::None ? nullptr : LoadCursorW(nullptr, SystemCursor(cursor)));
                 return TRUE;
             }
             break;

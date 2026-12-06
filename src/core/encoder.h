@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/audio_mix.h"
+#include "core/crop.h"
 #include "core/process.h"
 #include "core/video_info.h"
 
@@ -15,6 +16,7 @@ struct EncodeJob {
     int first = 0, last = 0;
     long long targetBytes = 0;
     AudioMix audio;
+    Crop crop{};            // the part of the picture to keep; empty keeps all of it
 
     int Frames() const { return last - first + 1; }
     double Seconds() const { return video->EndTime(last) - video->StartTime(first); }

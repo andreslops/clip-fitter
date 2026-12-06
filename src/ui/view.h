@@ -7,7 +7,12 @@ namespace ui {
 
 class Window;
 
-enum class Cursor { Arrow, Hand, IBeam, None };
+enum class Cursor {
+    Arrow, Hand, IBeam, None,
+    Move,                           // all four ways
+    SizeAcross, SizeDown,           // resizing left-right, up-down
+    SizeFalling, SizeRising,        // resizing along a diagonal: like "\", like "/"
+};
 
 struct MouseEvent {
     float x = 0, y = 0;         // window coordinates, in device-independent pixels
@@ -52,6 +57,8 @@ public:
     bool focusable = false;
 
     virtual void Paint(Painter& painter) {}
+    // The cursor with the pointer at (x, y).
+    virtual Cursor CursorAt(float x, float y) const { return cursor; }
     virtual void MouseDown(const MouseEvent& event) {}
     virtual void MouseDrag(const MouseEvent& event) {}     // moved while pressed
     virtual void MouseUp(const MouseEvent& event) {}

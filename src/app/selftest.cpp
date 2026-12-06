@@ -77,16 +77,23 @@ void SavePng(Capture capture, const std::wstring& path) {
     encoder->Commit();
 }
 
-// The frame number drawn in the video picture that covers this screen rectangle.
-int NumberOnScreen(const RECT& picture) {
+// The frame number drawn in the video picture that covers this screen rectangle. `part` is what
+// of the 1920 x 1080 picture is there; the bits outside it read as 0.
+int NumberOnScreen(const RECT& picture, const core::Crop& part = {0, 0, 1920, 1080}) {
     const Capture capture = Grab(picture);
     int number = 0;
     for (int bit = 0; bit < 12; ++bit) {
-        const int x = (170 + bit * 140) * capture.width / 1920;
-        const int y = 205 * capture.height / 1080;        // below the caption drawn over small pictures
+        const int source = 170 + bit * 140;
+        if (source < part.x || source >= part.x + part.width || part.y > 205 || part.y + part.height <= 205) continue;
+        const int x = (source - part.x) * capture.width / part.width;
+        const int y = (205 - part.y) * capture.height / part.height;    // below the caption on small pictures
         if ((capture.pixels[(size_t)y * capture.width + x] >> 16 & 0xff) > 80) number |= 1 << bit;
     }
     return number;
+}
+
+std::wstring Box(const core::Crop& crop) {
+    return core::Format(L"%dx%d at %d,%d", crop.width, crop.height, crop.x, crop.y);
 }
 
 RECT OnScreen(const ui::Window& window, const ui::Rect& area) {
@@ -144,6 +151,7 @@ public:
                 SizeLimitMemory();
                 RightClickMenu();
                 Encoding();
+                Cropping();
                 Player();
                 Closing();
             }
@@ -469,6 +477,367 @@ private:
         Check(core::FileSize(output) <= 8'000'000 && copy->Count() == window_.frames_[1] - window_.frames_[0] + 1,
               core::Format(L"%lld bytes (limit 8000000), %d frames (expect %d), %dx%d", core::FileSize(output),
                            copy->Count(), window_.frames_[1] - window_.frames_[0] + 1, copy->width, copy->height));
+    }
+
+    // ---- crop
+
+    // The box's geometry, on its own.
+    void CropShapes() {
+        const core::Crop whole = core::WholeFrame(1920, 1080);
+        const core::Crop presets[] = {{0, 0, 1920, 1080},  {656, 0, 608, 1080}, {420, 0, 1080, 1080},
+                                      {528, 0, 864, 1080}, {240, 0, 1440, 1080}, {0, 128, 1920, 822}};
+        int wrong = 0;
+        for (int i = 0; i < core::kAspectRatioCount; ++i) {
+            const core::Crop crop = core::CentredCrop(core::kAspectRatios[i], 1920, 1080);
+            if (crop == presets[i]) continue;
+            ++wrong;
+            Log(core::Format(L"    %ls gives ", core::kAspectRatios[i].name) + Box(crop));
+        }
+        Check(wrong == 0, core::Format(L"preset shapes of 1920x1080 that are wrong: %d", wrong));
+
+        // Every size a side edge can snap to, some a pixel or two off its shape, scaled by nothing.
+        int changed = 0, sizes = 0;
+        for (const core::AspectRatio& ratio : core::kAspectRatios) {
+            const double shape = (double)ratio.width / ratio.height;
+            for (int height = core::kSmallestCrop; height <= 1080; height += 2) {
+                const core::Crop box{0, 0, 2 * (int)std::lround(height * shape / 2), height};
+                if (box.width < core::kSmallestCrop || box.width > 1920) continue;
+                ++sizes;
+                if (core::ScaleCrop(box, 1, shape, 1920, 1080).crop != box) ++changed;
+            }
+        }
+        Check(changed == 0, core::Format(L"%d snapped sizes, changed by scaling them back: %d", sizes, changed));
+
+        auto drag = [&](const wchar_t* what, const core::Crop& start, core::CropGrip grip, double dx, double dy,
+                        const core::Crop& expected, int ratio) {
+            const core::DraggedCrop got = core::DragCrop(start, grip, dx, dy, 28, 1920, 1080);
+            Check(got.crop == expected && got.ratio == ratio,
+                  core::Format(L"%ls: %ls, shape %d", what, Box(got.crop).c_str(), got.ratio));
+        };
+        drag(L"corner near 1:1", whole, {1, 1}, -835, 0, {0, 0, 1080, 1080}, 2);
+        drag(L"corner between shapes", whole, {1, 1}, -720, 0, {0, 0, 1200, 1080}, -1);
+        drag(L"corner near 9:16", whole, {1, 1}, -1300, 0, {0, 0, 608, 1080}, 1);
+        drag(L"corner near 21:9", whole, {1, 1}, 0, -250, {0, 0, 1920, 822}, 5);
+        drag(L"top left corner, bottom right stays", whole, {-1, -1}, 840, 0, {840, 0, 1080, 1080}, 2);
+        drag(L"right edge near 4:3", whole, {1, 0}, -490, 0, {0, 0, 1440, 1080}, 4);
+        drag(L"moved near the middle", {0, 0, 1080, 1080}, {0, 0}, 400, 55, {420, 0, 1080, 1080}, -1);
+        drag(L"moved past the side", {0, 0, 1080, 1080}, {0, 0}, 5000, -5000, {840, 0, 1080, 1080}, -1);
+
+        // Whatever is dragged how far, the box stays inside, even-numbered and big enough.
+        std::mt19937 random(7);
+        std::uniform_int_distribution<int> part(-1, 1), pixels(-2500, 2500);
+        core::Crop crop = whole;
+        int bad = 0;
+        for (int i = 0; i < 100000; ++i) {
+            const core::CropGrip grip{part(random), part(random)};
+            crop = core::DragCrop(crop, grip, pixels(random) / (1 + i % 7), pixels(random) / (1 + i % 5), 28, 1920, 1080).crop;
+            const bool good = crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= 1920 &&
+                              crop.y + crop.height <= 1080 && crop.width >= core::kSmallestCrop &&
+                              crop.height >= core::kSmallestCrop && !((crop.x | crop.y | crop.width | crop.height) & 1);
+            if (!good && !bad++) Log(L"    first bad box: " + Box(crop));
+        }
+        Check(bad == 0, core::Format(L"100000 random drags, boxes out of bounds: %d", bad));
+    }
+
+    // Where a point of the 1920 x 1080 video is on a preview, in the window's pixels.
+    LPARAM PointOn(int side, double x, double y) {
+        const ui::Rect picture = window_.cards_[side].preview->PictureRect();
+        const float scale = window_.Scale();
+        return MAKELPARAM(std::lround((picture.x + picture.w * x / 1920) * scale),
+                          std::lround((picture.y + picture.h * y / 1080) * scale));
+    }
+
+    // Presses on a preview and drags, through the window's own mouse handling.
+    void DragOn(int side, double x, double y, double dx, double dy) {
+        SendMessageW(window_.Handle(), WM_LBUTTONDOWN, MK_LBUTTON, PointOn(side, x, y));
+        SendMessageW(window_.Handle(), WM_MOUSEMOVE, MK_LBUTTON, PointOn(side, x + dx / 2, y + dy / 2));
+        SendMessageW(window_.Handle(), WM_MOUSEMOVE, MK_LBUTTON, PointOn(side, x + dx, y + dy));
+        SendMessageW(window_.Handle(), WM_LBUTTONUP, 0, PointOn(side, x + dx, y + dy));
+    }
+
+    void Choose(int choice) { window_.cropChoices_[choice]->onClick(); }
+
+    bool BothShow(const core::Crop& crop) {
+        return window_.cards_[0].preview->crop_ == crop && window_.cards_[1].preview->crop_ == crop;
+    }
+
+    // Whether a box is within a screen pixel or two of what was dragged to.
+    static bool Near(const core::Crop& a, const core::Crop& b) {
+        return std::abs(a.x - b.x) <= 8 && std::abs(a.y - b.y) <= 8 && std::abs(a.width - b.width) <= 8 &&
+               std::abs(a.height - b.height) <= 8;
+    }
+
+    void CheckCropState(const wchar_t* what, int choice, const core::Crop& expected) {
+        Check(window_.cropChoice_ == choice && Near(window_.crop_, expected) && BothShow(window_.crop_),
+              core::Format(L"%ls: choice %d (expect %d), box %ls, on both previews %ls", what, window_.cropChoice_, choice,
+                           Box(window_.crop_).c_str(), YesNo(BothShow(window_.crop_))));
+    }
+
+    // The previews show their whole picture, dimmed outside the box.
+    void CheckShaded(const wchar_t* what) {
+        Wait(0.4);
+        int seen[2], expected[2];
+        for (int side = 0; side < 2; ++side) {
+            seen[side] = PreviewNumber(side);
+            expected[side] = 0;
+            const bool level = window_.crop_.y <= 205 && 205 < window_.crop_.y + window_.crop_.height;
+            for (int bit = 0; level && bit < 12; ++bit) {
+                const int x = 170 + bit * 140;
+                if (x >= window_.crop_.x && x < window_.crop_.x + window_.crop_.width)
+                    expected[side] |= window_.frames_[side] & 1 << bit;
+            }
+        }
+        Check(seen[0] == expected[0] && seen[1] == expected[1],
+              core::Format(L"%ls: bright bits inside the box %d %d (expect %d %d)", what, seen[0], seen[1], expected[0],
+                           expected[1]));
+    }
+
+    std::wstring SizeShown() { return window_.cropWidth_->Text() + L" " + window_.cropHeight_->Text(); }
+
+    void TypeInto(ui::TextField* field, const wchar_t* text) {
+        window_.SetFocus(field);
+        field->SelectAll();
+        window_.SimulateCharacters(text);
+    }
+
+    // Types a size, presses Enter, and checks the box that results.
+    void CheckTyped(ui::TextField* field, const wchar_t* text, int choice, const core::Crop& expected) {
+        TypeInto(field, text);
+        window_.SimulateKey(VK_RETURN);
+        const std::wstring shown = core::Format(L"%d %d", expected.width, expected.height);
+        Check(window_.crop_ == expected && window_.cropChoice_ == choice && BothShow(expected) && SizeShown() == shown,
+              core::Format(L"typed \"%ls\" as the %ls: %ls, choice %d (expect %d), shows %ls", text,
+                           field == window_.cropWidth_ ? L"width" : L"height", Box(window_.crop_).c_str(),
+                           window_.cropChoice_, choice, SizeShown().c_str()));
+    }
+
+    void TypedSizes() {
+        const int free = MainWindow::kCropFree, tall = MainWindow::kCropFirstRatio + 1;
+        const int wide = MainWindow::kCropFirstRatio;
+        Choose(tall);
+        ui::TextField *width = window_.cropWidth_, *height = window_.cropHeight_;
+        CheckTyped(width, L"1280", free, {320, 0, 1280, 1080});
+        CheckTyped(height, L"720", wide, {320, 180, 1280, 720});            // that is 16:9
+        CheckTyped(width, L"607", free, {656, 180, 608, 720});              // made even
+        CheckTyped(width, L"5000", free, {0, 180, 1920, 720});              // no wider than the video
+        CheckTyped(height, L"3", free, {0, 460, 1920, 160});                // no lower than the smallest
+        CheckTyped(height, L"1080", wide, {0, 0, 1920, 1080});
+        Check(window_.ActiveCrop().Empty(), L"the video's own size crops nothing");
+        CheckTyped(width, L"abc", wide, {0, 0, 1920, 1080});
+        CheckTyped(width, L"", wide, {0, 0, 1920, 1080});
+
+        TypeInto(width, L"1000");
+        Check(window_.crop_.width == 1920, L"nothing changes while typing");
+        window_.SetFocus(height);
+        Check(window_.crop_ == core::Crop{460, 0, 1000, 1080}, L"leaving the box applies it: " + Box(window_.crop_));
+        TypeInto(height, L"500");
+        window_.ApplyTypedFields();                 // as Create copy and Play preview do
+        const std::optional<core::EncodeJob> job = window_.CurrentJob();
+        Check(job && job->crop == core::Crop{460, 290, 1000, 500},
+              L"typed but not entered, it still goes into the copy: " + (job ? Box(job->crop) : L"no job"));
+        TypeInto(width, L"700");
+        Choose(MainWindow::kCropOff);
+        Check(window_.ActiveCrop().Empty() && !width->Visible() && window_.FocusedWidget() != width,
+              L"Off drops what was being typed");
+        Choose(tall);
+        Check(window_.crop_ == core::Crop{656, 0, 608, 1080} && SizeShown() == L"608 1080", L"and 9:16 is as before");
+        TypeInto(width, L"1280");
+        Wait(0.4);
+        Shot(window_, L"shot_crop_typing.png");
+        window_.SimulateKey(VK_RETURN);
+        window_.SetFocus(nullptr);
+    }
+
+    // Turns the wheel with the pointer on a point of a preview.
+    void WheelOn(int side, double x, double y, int delta) {
+        const LPARAM client = PointOn(side, x, y);
+        POINT point{(short)LOWORD(client), (short)HIWORD(client)};
+        ClientToScreen(window_.Handle(), &point);
+        SendMessageW(window_.Handle(), WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(point.x, point.y));
+    }
+
+    void WheelScaling() {
+        const int off = MainWindow::kCropOff, free = MainWindow::kCropFree, tall = MainWindow::kCropFirstRatio + 1;
+        const core::Crop full{656, 0, 608, 1080};
+        Choose(tall);
+        WheelOn(0, 960, 540, 120);
+        Check(window_.crop_ == full, L"wheel up on the largest 9:16 changes nothing: " + Box(window_.crop_));
+        WheelOn(0, 960, 540, -120);
+        const core::Crop smaller = window_.crop_;
+        const double middle = smaller.x + smaller.width / 2.0, level = smaller.y + smaller.height / 2.0;
+        Check(window_.cropChoice_ == tall && smaller.width < 590 && smaller.width > 560 &&
+                  std::fabs(smaller.width / (double)smaller.height - 9.0 / 16) < 0.003 && std::fabs(middle - 960) <= 2 &&
+                  std::fabs(level - 540) <= 2 && BothShow(smaller),
+              L"one notch down on START: " + Box(smaller) + L", still 9:16, same middle");
+        WheelOn(1, 960, 540, 120);
+        Check(window_.crop_ == full, L"one notch up on END brings it back exactly: " + Box(window_.crop_));
+        WheelOn(0, 960, 540, -60);
+        WheelOn(0, 960, 540, -60);
+        Check(window_.crop_ == smaller, L"two half notches make one: " + Box(window_.crop_));
+        for (int i = 0; i < 60; ++i) WheelOn(1, 960, 540, -120);
+        const core::Crop least = window_.crop_;
+        Check(least.width == core::kSmallestCrop && least.height == 284 && window_.cropChoice_ == tall,
+              L"all the way down: " + Box(least));
+        WheelOn(1, 960, 540, 120);
+        Check(window_.crop_.width > least.width, L"and the first notch up grows it again: " + Box(window_.crop_));
+        const core::Crop before = window_.crop_;
+        WheelOn(0, 100, 540, 120);
+        Check(window_.crop_ == before, L"the wheel outside the box leaves it alone");
+        Choose(tall);                       // back to a box that has the squares in it
+        WheelOn(0, 960, 540, -240);
+        CheckShaded(L"after the wheel");
+
+        TypeInto(window_.cropWidth_, L"400");
+        window_.SimulateKey(VK_RETURN);
+        TypeInto(window_.cropHeight_, L"300");
+        window_.SimulateKey(VK_RETURN);
+        window_.SetFocus(nullptr);
+        DragOn(0, 960, 540, -3000, -3000);
+        Check(window_.crop_ == core::Crop{0, 0, 400, 300}, L"a 400 x 300 box in the corner: " + Box(window_.crop_));
+        for (int i = 0; i < 12; ++i) WheelOn(0, 100, 100, 120);
+        const core::Crop grown = window_.crop_;
+        Check(grown.x == 0 && grown.y == 0 && grown.width > 650 &&
+                  std::fabs(grown.width / (double)grown.height - 4.0 / 3) < 0.006,
+              L"grows from the corner, inside the picture, in shape: " + Box(grown));
+        for (int i = 0; i < 12; ++i) WheelOn(0, 100, 100, -120);
+        Check(window_.crop_ == core::Crop{0, 0, 400, 300}, L"and back: " + Box(window_.crop_));
+
+        // A box a pixel or two off its shape, as a side edge can leave it, comes back exactly too.
+        Choose(tall);
+        TypeInto(window_.cropWidth_, L"580");
+        window_.SimulateKey(VK_RETURN);
+        TypeInto(window_.cropHeight_, L"1030");
+        window_.SimulateKey(VK_RETURN);
+        window_.SetFocus(nullptr);
+        const core::Crop uneven = window_.crop_;
+        WheelOn(0, 960, 540, -120);
+        WheelOn(0, 960, 540, 120);
+        Check(window_.cropChoice_ == tall && uneven == core::Crop{670, 24, 580, 1030} && window_.crop_ == uneven,
+              L"580 x 1030 as 9:16, a notch down and up: " + Box(window_.crop_));
+
+        Choose(off);
+        Choose(free);
+        WheelOn(0, 960, 540, -120);
+        Check(window_.cropChoice_ == free && window_.crop_.width < 1920 && window_.crop_.height < 1080 &&
+                  !window_.ActiveCrop().Empty(),
+              L"Free around everything shrinks: " + Box(window_.crop_));
+        Choose(tall);
+    }
+
+    void Cropping() {
+        Log(L"--- crop");
+        CropShapes();
+        const int off = MainWindow::kCropOff, free = MainWindow::kCropFree, first = MainWindow::kCropFirstRatio;
+        const int tall = first + 1, square = first + 2;
+        Check(window_.cropChoice_ == off && window_.ActiveCrop().Empty() && !window_.cropWidth_->Visible(),
+              L"off to begin with");
+        window_.SetFrame(0, 255);
+        window_.SetFrame(1, 346);
+
+        Choose(tall);
+        CheckCropState(L"9:16 chosen", tall, {656, 0, 608, 1080});
+        Check(window_.cropWidth_->Visible() && SizeShown() == L"608 1080", L"size shown: " + SizeShown());
+        CheckShaded(L"9:16");
+        Shot(window_, L"shot_crop_tall.png");
+
+        PreviewView* preview = window_.cards_[0].preview;
+        auto cursorAt = [&](double x, double y) {
+            const ui::Rect picture = preview->PictureRect();
+            return preview->CursorAt((float)(picture.x + picture.w * x / 1920), (float)(picture.y + picture.h * y / 1080));
+        };
+        Check(cursorAt(1258, 1072) == ui::Cursor::SizeFalling && cursorAt(1258, 8) == ui::Cursor::SizeRising &&
+                  cursorAt(660, 540) == ui::Cursor::SizeAcross && cursorAt(960, 4) == ui::Cursor::SizeDown &&
+                  cursorAt(960, 540) == ui::Cursor::Move && cursorAt(100, 540) == ui::Cursor::Hand,
+              L"cursors over corners, edges, inside and outside the box");
+
+        DragOn(1, 960, 540, -500, 0);
+        CheckCropState(L"moved on END", tall, {156, 0, 608, 1080});
+        Check(window_.active_ == 1, L"dragging on END makes it the end the arrows move");
+        CheckShaded(L"moved");
+        DragOn(0, 460, 540, 510, 0);
+        Check(window_.crop_ == core::Crop{656, 0, 608, 1080}, L"moved near the middle it snaps there: " + Box(window_.crop_));
+
+        Choose(free);
+        CheckCropState(L"Free keeps the box", free, {656, 0, 608, 1080});
+        Choose(off);
+        Check(window_.ActiveCrop().Empty() && window_.cards_[0].preview->crop_.Empty() &&
+                  !window_.cropWidth_->Visible() && !window_.cropHeight_->Visible(),
+              L"Off removes it");
+        Choose(free);
+        CheckCropState(L"Free from Off starts around everything", free, {0, 0, 1920, 1080});
+        Check(window_.ActiveCrop().Empty(), L"which crops nothing");
+
+        DragOn(0, 1912, 1072, -835, 0);
+        CheckCropState(L"corner dragged on START snaps to 1:1", square, {0, 0, 1080, 1080});
+        DragOn(1, 8, 8, 108, 108);
+        CheckCropState(L"corner dragged on END keeps 1:1", square, {108, 108, 972, 972});
+        DragOn(0, 1072, 600, 200, 0);
+        CheckCropState(L"right edge dragged: no shape", free, {108, 108, 1172, 972});
+        const core::Crop before = window_.crop_;
+        DragOn(0, 1700, 540, -300, 100);
+        Check(window_.crop_ == before, L"dragging outside the box leaves it alone");
+        Wait(0.4);
+        Shot(window_, L"shot_crop_free.png");
+
+        const D2D1_SIZE_F size{window_.Width(), window_.Height()};
+        Choose(tall);
+        window_.Resize(600, 400);
+        Check(window_.cropHeight_->Bounds().Right() <= window_.Width() &&
+                  window_.cropWidth_->Bounds().x > window_.cropChoices_.back()->Bounds().Right() &&
+                  window_.cropTitle_->Bounds().y > window_.cards_[0].steps[0]->Bounds().Bottom() &&
+                  window_.trimTitle_->Bounds().y > window_.cropChoices_[0]->Bounds().Bottom(),
+              core::Format(L"the row fits the smallest window, %.0f x %.0f", window_.Width(), window_.Height()));
+        CheckShaded(L"smallest");
+        Shot(window_, L"shot_crop_smallest.png");
+        window_.Resize(size.width, size.height);
+        Wait(0.5);
+
+        TypedSizes();
+        WheelScaling();
+
+        // The copy and the player both get the box.
+        window_.SetFrame(0, 30);
+        window_.SetFrame(1, 329);
+        window_.sizeField_->SetText(L"8");
+        const std::wstring output = core::Join(folder_, L"selftest-cropped.mp4");
+        window_.StartEncoding(*window_.CurrentJob(), output);
+        Check(!window_.cropChoices_[0]->Enabled(), L"the row is locked while encoding");
+        Until([&] { return !window_.encoding_; }, 300);
+        const core::VideoPtr copy = core::Video::Open(output);
+        Check(core::FileSize(output) <= 8'000'000 && copy->Count() == 300 && copy->width == 608 && copy->height == 1080,
+              core::Format(L"cropped copy: %lld bytes, %d frames, %dx%d (expect 300, 608x1080)", core::FileSize(output),
+                           copy->Count(), copy->width, copy->height));
+
+        window_.playButton_->onClick();
+        if (!window_.player_) {
+            Check(false, L"the player did not open");
+            return;
+        }
+        PlayerWindow& player = Preview();
+        const bool playing = Until([&] { return player.CurrentMode() == Mode::Playing; }, 120);
+        const core::VideoPtr rendered = window_.files_.clip;
+        Check(playing && rendered && rendered->width == 608 && rendered->height == 1080,
+              core::Format(L"player renders %dx%d", rendered ? rendered->width : 0, rendered ? rendered->height : 0));
+        Wait(0.5);
+        player.Toggle();
+        player.Seek(255 - 30, false);
+        UntilStill(255 - 30);
+        Wait(0.2);
+        const int seen = NumberOnScreen(PlayerPicture(), window_.crop_);
+        Check(seen == (255 & 0xf0), core::Format(L"player shows the cropped source frame 255: %d (expect %d)", seen, 255 & 0xf0));
+        Shot(player, L"shot_crop_player.png");
+        Choose(square);
+        Wait(0.4);
+        Check(player.note_->Text().starts_with(L"settings changed"), L"after changing the crop: " + player.note_->Text());
+        player.Close();
+        Until([&] { return !window_.player_; }, 5);
+
+        window_.Load(video_);
+        Until([&] { return !window_.loading_; });
+        Check(window_.cropChoice_ == off && window_.ActiveCrop().Empty() && BothShow({}), L"opening a video turns it off");
+        window_.SetFrame(0, 30);
+        window_.SetFrame(1, 329);
+        Wait(0.5);
     }
 
     // ---- player

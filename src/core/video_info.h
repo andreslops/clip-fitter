@@ -42,6 +42,9 @@ public:
     bool fromIndex = false;             // timestamps came from the file's index (no full read)
 
     int Count() const { return (int)pts.size(); }
+    // The picture's size as it is displayed, turned the right way up.
+    int ShownWidth() const { return rotation % 180 ? height : width; }
+    int ShownHeight() const { return rotation % 180 ? width : height; }
     // The keyframe that decoding has to start from to reach this frame.
     int KeyFrameBefore(int frame) const;
     // The frame whose timestamp (in seconds, as in `pts`) is closest, or -1 if none is close.
